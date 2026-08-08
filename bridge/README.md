@@ -1,0 +1,161 @@
+# Blue Viral Local Bridge
+
+The launcher `start-blue-viral.bat` starts both the web app and Local Bridge. If the default port is occupied, the Bridge and web clients discover the first compatible Blue Viral service on ports 8787–8797.
+
+The Bridge keeps the shared loopback health/discovery endpoint, WebSocket Extension transport, provider status/commands, local media serving, and the approved direct Flow API Dashboard runner.
+
+## Shared endpoints
+
+- `GET /api/health`
+- `GET /api/extension/status`
+- `POST /api/extension/command`
+- `POST /api/flow/generate` (`mediaType: image | video`)
+- `POST /api/runner/start`
+- `POST /api/runner/stop`
+- `GET /media/<filename>`
+
+Dashboard Run preflights the exact video contract and Direct API session before it claims one queue item through the app API. For every scene the runner builds separate still-image and fixed-duration video prompts, uses the bound Labs session, mints a fresh media-specific captcha, and invokes the AutoGT Pro `LabsGenerateClient` bridge. Image URL/mediaId/projectId are persisted before video starts. Video URL/mediaId/workflowId/model/duration are then persisted. Multiple complete clips are merged in scene order with the AutoGT Pro media-core ffmpeg library, normalized to H.264/AAC, supplied silence when an input has no audio, and duration-validated before completion; a missing clip fails the job and no final result is created.
+
+The current main generation Queue, preflight, claim, retry and release tests are Google Flow only. Historical or future Grok project rows are not selected by this runner and cannot block a Flow job.
+
+## Sidebar Flow account status contract
+
+`GET /api/flow/account-status` is a localhost-only, web-origin-checked endpoint for the shared Sidebar. Its success envelope is:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "provider": "google_flow",
+    "connected": true,
+    "authenticated": true,
+    "sessionState": "authenticated",
+    "accountIdentifier": "user@example.com",
+    "remainingCredits": 900,
+    "checkedAt": "2026-08-04T12:00:00.000Z"
+  }
+}
+```
+
+`sessionState` is one of `authenticated`, `needs_login`, `offline`, or `unavailable`. `accountIdentifier` and `remainingCredits` are `null` when unavailable. The endpoint never returns an access token, cookie, session, captcha, signed URL, Extension install ID, or raw profile/account object. Credit lookup uses the selected bound Google Flow account and AutoGT Labs runtime constants; it is cached for 60 seconds and concurrent checks are coalesced per bound profile. Main Queue, direct Flow and Character generation completion invalidate the cache so the next Sidebar refresh performs a fresh lookup. Frontend polling at 15–30 seconds is appropriate; `checkedAt` identifies when the credit provider was actually checked.
+
+`abra_r2v_10s` is the new-project 10-second default. The runner requires the persisted Storyboard `mediaId`; the adapter maps it to `referenceImages[].mediaId` with `IMAGE_USAGE_TYPE_ASSET` and calls `video:batchAsyncGenerateVideoReferenceImages`. It never uses a T2V/Start Image endpoint or prompt-only fallback for Abra. Legacy `veo_3_1_i2v_lite` remains selectable at 8 seconds.
+
+The Extension only opens/wakes the allowlisted Flow tab, returns the active Chrome-profile session, and mints captcha tokens. It never types a prompt, uploads media, clicks Flow controls, or scrapes generation results.
+## Character Generate (Google Flow)
+
+`POST /api/character/generate` is a synchronous, Characters-page-only operation.
+It does not create or mutate a Dashboard project, queue item, storyboard, or video.
+
+Request:
+
+```json
+{
+  "provider": "google-flow",
+  "prompt": "one adult Thai firefighter, waist-up portrait...",
+  "aspectRatio": "3:4",
+  "referenceImageDataUrl": null
+}
+```
+
+The optional reference must be a base64 data URL for PNG, JPEG, or WEBP and must
+not exceed 10 MB. The Bridge forces model `GEM_PIX_2` and
+`IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR`.
+
+Success:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "jobId": "character-...",
+    "status": "completed",
+    "provider": "google-flow",
+    "aspectRatio": "3:4",
+    "outputUrl": "http://127.0.0.1:8787/media/character-....png",
+    "mediaId": "...",
+    "width": 896,
+    "height": 1200
+  }
+}
+```
+
+When no usable Flow credential connection is configured, the only public
+contract is HTTP 503:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "FLOW_ACCOUNT_UNAVAILABLE",
+    "message": "Flow ยังไม่ได้เชื่อมต่อ",
+    "stage": "flow.connection",
+    "retryable": false
+  }
+}
+```
+
+Account-store and credential-selection details remain internal and are never
+included in user-facing messages or public logs.
+
+The account source defaults to:
+
+`%LOCALAPPDATA%\Blue Viral\flow-accounts.json`
+
+and can be overridden with `BLUE_VIRAL_FLOW_ACCOUNTS_FILE`. The file is local
+runtime state and must never be committed:
+
+```json
+{
+  "accounts": [
+    {
+      "id": "flow-account-1",
+      "enabled": true,
+      "accessToken": "runtime-only",
+      "cookie": "runtime-only",
+      "mainProjectId": "optional-dashboard-project",
+      "characterProjectId": "created-and-persisted-separately"
+    }
+  ]
+}
+```
+
+The Bridge creates `characterProjectId` once per account when absent and never
+uses or overwrites `mainProjectId`. Access tokens, cookies, reCAPTCHA tokens,
+base64 images, full prompts, and signed URL queries are excluded from public
+errors and logs.
+
+For this operation the Extension action allowlist is exactly:
+
+- `ensureFlowTab`
+- `mintCaptcha`
+- `refreshCaptcha`
+
+The Extension does not enter prompts, attach references, click Generate, read
+generation responses, or access the account credential file.
+
+The Extension manifest contains a stable public key, so its expected ID is:
+
+`abebkgfmahkkinfhbdajoonheejabmon`
+
+The WebSocket upgrade rejects missing origins and every other extension ID. For
+an intentional legacy/development build, set a comma-separated exact allowlist
+in `BLUE_VIRAL_EXTENSION_IDS` before starting the Bridge. Never use a wildcard.
+
+Because version 0.9.2 uses protocol v3, exact capability negotiation, the stable key, and the `scripting` permission,
+remove an older unpacked Blue Viral extension once, then use **Load unpacked**
+on the `extension` folder again and approve the permission. Subsequent updates
+can use **Reload** normally.
+
+Version 0.9.2 adds correlated `ext.ping`/`ext.pong` liveness frames without
+adding a seventh capability. The Extension alarm runs every 0.5 minute and the
+Bridge probes every 15 seconds with a 10-second pong timeout. A main runner is
+pinned to one `installId`; before a captcha/media stage it waits at most 45
+seconds for that same profile to reconnect. Safe status diagnostics contain
+only timestamps, reconnect count, numeric close code, and close category.
+
+Generated image downloads are limited to HTTPS on the exact
+`flow-content.google` host. Redirects are handled manually and revalidated at
+every hop. The Bridge rejects credentials in URLs, non-default ports, responses
+larger than 20 MB, non-image content types, and content whose PNG/JPEG/WEBP
+signature does not match its declared type.

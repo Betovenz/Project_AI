@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Blue Viral Pipeline Bridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Blue Viral</h1>
+        <p>Pipeline Bridge <span id="version"></span></p>
+      </div>
+      <span class="bridge-dot" id="bridgeDot" aria-hidden="true"></span>
+    </header>
+
+    <main>
+      <section class="connection" aria-live="polite">
+        <strong id="connectionLabel">Checking Connection</strong>
+        <span id="connectionDetail">localhost discovery</span>
+      </section>
+
+      <section class="flow-connection" aria-live="polite">
+        <div>
+          <strong>Google Flow</strong>
+          <span id="flowState">Checking</span>
+        </div>
+        <button id="flowConnect" type="button">Open / Login</button>
+      </section>
+
+      <ul id="providers" aria-label="Provider status"></ul>
+
+      <button id="reconnect" type="button">Reconnect</button>
+      <p class="note">Connection status reports Connected or Offline. Credentials are never shown.</p>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

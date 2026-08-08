@@ -1,0 +1,46 @@
+{
+  "source": "redacted HAR contract fixture",
+  "request": {
+    "method": "POST",
+    "path": "/v1/video:batchAsyncGenerateVideoReferenceImages",
+    "body": {
+      "mediaGenerationContext": {
+        "batchId": "fixture-batch-id",
+        "audioFailurePreference": "BLOCK_SILENCED_VIDEOS"
+      },
+      "clientContext": "runtime-only",
+      "requests": [
+        {
+          "aspectRatio": "VIDEO_ASPECT_RATIO_PORTRAIT",
+          "textInput": {
+            "structuredPrompt": {
+              "parts": [{ "text": "fixture video prompt" }]
+            }
+          },
+          "videoModelKey": "abra_r2v_10s",
+          "seed": 123456,
+          "metadata": {},
+          "referenceImages": [
+            {
+              "mediaId": "fixture-storyboard-media-id",
+              "imageUsageType": "IMAGE_USAGE_TYPE_ASSET"
+            }
+          ]
+        }
+      ],
+      "useV2ModelConfig": true
+    }
+  },
+  "pollPath": "/v1/video:batchCheckAsyncVideoGenerationStatus",
+  "response": {
+    "videoModelName": "abra_r2v_10s",
+    "videoGenerationMode": "VIDEO_GENERATION_MODE_REFERENCE_TO_VIDEO",
+    "capability": "VIDEO_MODEL_CAPABILITY_MULTI_REFERENCE",
+    "referenceInputUsageType": "IMAGE_USAGE_TYPE_ASSET_IMAGE",
+    "hasWorkflowId": true,
+    "hasGeneratedMediaId": true,
+    "durationSeconds": 10,
+    "orientation": "portrait",
+    "resolution": "720p"
+  }
+}

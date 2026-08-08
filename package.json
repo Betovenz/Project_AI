@@ -1,0 +1,49 @@
+{
+  "name": "site-creator-vinext-starter",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "npm run db:migrate:local && vinext dev",
+    "dev:bridge": "node bridge/server.mjs",
+    "build": "vinext build",
+    "start": "npm run db:migrate:local && vite preview --host 127.0.0.1 --port 3000",
+    "test": "npm run build && node --test tests/rendered-html.test.mjs tests/character-prompt-randomizer.test.mjs tests/character-flow.test.mjs tests/extension-registry.test.mjs tests/project-runner-contract.test.mjs tests/flow-reference-contract.test.mjs tests/runner-preflight.test.mjs tests/frontend-data-defects.test.mjs tests/results-deduplication.test.mjs tests/results-video-model.test.mjs tests/video-model-frontend-data.test.mjs tests/video-model-contract.test.mjs tests/create-project-enhancements.test.mjs tests/flow-account-status.test.mjs tests/retry-policy-contract.test.mjs tests/abra-r2v-har-contract.test.mjs && node --test tests/video-merge.integration.test.mjs && node --test tests/extension-lifecycle-soak.test.mjs && node scripts/production-start-smoke.mjs",
+    "test:start": "npm run build && node scripts/production-start-smoke.mjs",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply site-creator-d1 --local"
+  },
+  "dependencies": {
+    "@fontsource/noto-sans-thai": "^5.3.0",
+    "drizzle-orm": "0.45.2",
+    "lucide-react": "^1.27.0",
+    "next": "16.2.6",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "react-loading-skeleton": "3.5.0",
+    "ws": "^8.21.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.37.1",
+    "@tailwindcss/postcss": "4.2.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "6.0.2",
+    "@vitejs/plugin-rsc": "0.5.26",
+    "drizzle-kit": "0.31.10",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.6",
+    "react-server-dom-webpack": "19.2.6",
+    "tailwindcss": "4.2.1",
+    "typescript": "5.9.3",
+    "vinext": "0.0.50",
+    "vite": "8.0.13",
+    "wrangler": "4.92.0"
+  },
+  "type": "module"
+}

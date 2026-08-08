@@ -1,0 +1,28 @@
+.bv-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:rgba(0,7,15,.78);overflow:auto}
+.bv-modal-card{width:min(520px,calc(100vw - 36px));max-height:calc(100vh - 36px);overflow:auto;border:1px solid #34526b;border-radius:10px;background:#061827;color:#f1f5f9;box-shadow:0 10px 28px rgba(0,0,0,.32)}
+.bv-modal-head{min-height:62px;padding:14px 16px 12px 20px;border-bottom:1px solid #263f53;display:flex;align-items:center;gap:14px}
+.bv-modal-head h2{min-width:0;margin:0;font-size:20px;line-height:1.35;overflow-wrap:anywhere}
+.bv-modal-close{width:38px;height:38px;margin-left:auto;flex:0 0 auto;border:1px solid #3c5367;border-radius:6px;background:#081d2e;color:#cbd5df;display:grid;place-items:center}
+.bv-modal-close:hover:not(:disabled),.bv-video-actions button:hover,.bv-modal-cancel:hover:not(:disabled){border-color:#168cff;color:#fff}
+.bv-modal-close:focus-visible,.bv-modal-actions button:focus-visible,.bv-video-actions button:focus-visible,.bv-video-open:focus-visible{outline:2px solid #36aaff;outline-offset:2px}
+.bv-modal-close:disabled,.bv-modal-actions button:disabled{opacity:.5;cursor:not-allowed}
+.bv-confirm-body{padding:22px 20px 16px;display:flex;align-items:flex-start;gap:14px}
+.bv-confirm-icon{width:42px;height:42px;flex:0 0 auto;border:1px solid #8f3b43;border-radius:50%;background:#291117;color:#ff656c;display:grid;place-items:center}
+.bv-confirm-icon svg{width:21px}.bv-confirm-body>div{min-width:0}
+.bv-confirm-body strong{display:block;color:#fff;font-size:17px;overflow-wrap:anywhere}.bv-confirm-body p{margin:6px 0 0;color:#aeb9c5;line-height:1.55;overflow-wrap:anywhere}
+.bv-modal-error{margin:0 20px 16px;padding:10px 12px;border:1px solid #8b3841;border-radius:6px;background:#281117;color:#ff9ea4;line-height:1.45;overflow-wrap:anywhere}
+.bv-modal-actions{padding:14px 20px 18px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #263f53}
+.bv-modal-actions button,.bv-video-actions button{min-height:42px;padding:0 18px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.bv-modal-actions svg,.bv-video-actions svg{width:18px}.bv-modal-cancel{border:1px solid #40576b;background:#091b2a;color:#d2d9e1}
+.bv-modal-delete{border:1px solid #f13d47;background:#bb2029;color:#fff;min-width:118px}.bv-modal-delete:hover:not(:disabled){background:#d22832}
+.bv-video-modal{width:min(960px,calc(100vw - 36px))}.bv-video-project{padding:10px 20px;display:flex;align-items:center;gap:10px;color:#8294a6;font-size:12px}
+.bv-video-project strong{min-width:0;color:#c8d1da;font-family:Consolas,monospace;overflow-wrap:anywhere}
+.bv-video-stage{margin:0 20px;background:#02070c;display:grid;place-items:center;max-height:calc(100vh - 220px);overflow:hidden;border:1px solid #22384b;border-radius:7px}
+.bv-video-stage video{display:block;width:100%;max-height:calc(100vh - 222px);background:#000;object-fit:contain;aspect-ratio:16/9}
+.bv-video-actions{padding:14px 20px 18px;display:flex;justify-content:flex-end}.bv-video-actions button{border:1px solid #3e5870;background:#081d2e;color:#d9e1e8}
+.bv-video-open{position:absolute;inset:0;margin:auto;width:54px;height:54px;border:1px solid rgba(255,255,255,.9);border-radius:50%;background:rgba(1,10,18,.72);color:#fff;display:grid;place-items:center;z-index:2}
+.bv-video-open svg{width:23px;height:23px;fill:currentColor;margin-left:3px}.bv-video-open:hover{background:rgba(5,49,82,.92);border-color:#58bdff}
+.bv-status-toast{position:fixed;z-index:1100;left:50%;top:18px;transform:translateX(-50%);width:min(520px,calc(100vw - 36px));min-height:46px;padding:10px 12px;border:1px solid #2f7956;border-radius:7px;background:#08261c;color:#9ce1bd;display:flex;align-items:center;gap:10px}
+.bv-status-toast.error{border-color:#8b3841;background:#281117;color:#ff9ea4}.bv-status-toast>svg{width:19px;flex:0 0 auto}.bv-status-toast span{min-width:0;overflow-wrap:anywhere}
+.bv-status-toast button{width:30px;height:30px;margin-left:auto;border:0;background:transparent;color:inherit;display:grid;place-items:center}.bv-status-toast button svg{width:16px}
+@media(max-width:640px){.bv-modal-backdrop{padding:10px}.bv-modal-card,.bv-video-modal{width:calc(100vw - 20px);max-height:calc(100vh - 20px)}.bv-modal-head{padding-left:14px}.bv-modal-head h2{font-size:17px}.bv-confirm-body{padding:18px 14px 14px}.bv-modal-error{margin-left:14px;margin-right:14px}.bv-modal-actions{padding:12px 14px 14px}.bv-modal-actions button{flex:1;padding:0 10px}.bv-video-project{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column;gap:2px}.bv-video-stage{margin:0 10px;max-height:calc(100vh - 210px)}.bv-video-stage video{max-height:calc(100vh - 212px)}.bv-video-actions{padding:12px 10px 14px}.bv-video-actions button{width:100%}}

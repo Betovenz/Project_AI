@@ -1,0 +1,105 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background: #0c1220;
+  color: #edf4ff;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  width: 340px;
+  margin: 0;
+  background: linear-gradient(160deg, #111b30, #090e18 72%);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 18px 12px;
+}
+
+h1 { margin: 0; font-size: 20px; letter-spacing: 0.01em; }
+header p { margin: 3px 0 0; color: #8ea5c5; font-size: 12px; }
+
+.bridge-dot, .status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #68758a;
+  box-shadow: 0 0 0 4px rgb(104 117 138 / 16%);
+}
+
+.bridge-dot.connected, .status-dot.signed_in {
+  background: #40d99a;
+  box-shadow: 0 0 0 4px rgb(64 217 154 / 15%);
+}
+
+.status-dot.signed_out { background: #f6b73c; }
+
+main { padding: 0 18px 18px; }
+
+.connection {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 14px;
+  border: 1px solid #24344e;
+  border-radius: 12px;
+  background: rgb(22 34 56 / 72%);
+}
+
+.connection strong { font-size: 14px; }
+.connection span, .note { color: #8497b4; font-size: 11px; }
+
+.flow-connection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 1px solid #24344e;
+  border-radius: 10px;
+  background: #121c2d;
+}
+
+.flow-connection > div { display: grid; gap: 3px; }
+.flow-connection strong { font-size: 13px; }
+.flow-connection span { color: #91a5c2; font-size: 11px; }
+.flow-connection span.connected { color: #40d99a; }
+.flow-connection span.needs_login { color: #f6b73c; }
+.flow-connection span.offline { color: #8b98ab; }
+
+ul { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+
+li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: #121c2d;
+}
+
+.provider-name { font-size: 13px; font-weight: 650; }
+.provider-state { color: #91a5c2; font-size: 11px; text-transform: capitalize; }
+
+button {
+  border: 1px solid #315da8;
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: #173b76;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+
+#reconnect { width: 100%; padding: 9px 12px; background: #1768d3; }
+button:hover { filter: brightness(1.12); }
+button:disabled { cursor: wait; opacity: 0.65; }
+.note { line-height: 1.45; margin: 12px 2px 0; }

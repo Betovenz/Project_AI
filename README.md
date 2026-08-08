@@ -1,0 +1,53 @@
+# Blue Viral Beta — Unit 1
+
+ระบบสร้าง Career Story แบบแนวตั้ง 9:16 โดยใช้ลำดับบังคับ:
+
+1. สร้างหรือเลือกตัวละครหลักและบันทึก Character ID
+2. สร้าง Storyboard ฉากละ 8 วินาทีจากตัวละครเดิม
+3. เก็บ snapshot เข้า Queue Story ก่อนส่งไป Google Flow หรือ Grok
+
+## เริ่มระบบ local
+
+เปิดทั้งเว็บและ Local Bridge ด้วย:
+
+```powershell
+.\start-blue-viral.bat
+```
+
+หรือเปิดแยกสองหน้าต่าง:
+
+```powershell
+npm run dev
+npm run dev:bridge
+```
+
+Production build/start on Windows uses the Cloudflare Workers preview runtime:
+
+```powershell
+npm run build
+npm start
+```
+
+`npm start` serves the built artifact at `http://127.0.0.1:3000`. Run `npm run test:start` for an automated production startup/health smoke test that closes its own temporary process.
+
+จากนั้นเปิด `http://localhost:3000` สำหรับ Blue Viral และโหลด Chrome extension แบบ unpacked จากโฟลเดอร์ `extension`.
+
+หากเป็นการเปิดโปรเจกต์ครั้งแรก ให้สร้างฐานข้อมูล local ด้วย:
+
+```powershell
+npm run db:migrate:local
+```
+
+`npm run dev`, `npm start`, and `start-blue-viral.bat` apply pending committed D1 migrations automatically before serving the app. This includes `drizzle/0001_video_model_duration.sql`, `drizzle/0002_workable_morg.sql`, and the legacy-key migration `drizzle/0003_robust_norrin_radd.sql`; rerunning the startup path is safe when no migrations are pending.
+
+## Extension bridge
+
+Bridge ฟังเฉพาะ loopback `127.0.0.1` และเลือกพอร์ต 8787-8797 โดยหน้าเว็บกับ Extension ตรวจหา service/protocol ที่ตรงกัน การสร้างวิดีโอจาก Dashboard ถูกถอดออกทั้งหมดเพื่อรอการออกแบบใหม่ ส่วน Character Generate ยังคงเป็นเส้นทางแยก.
+
+## API หลัก
+
+- `POST /api/projects` — สร้าง Draft Project
+- `POST /api/queue` — เก็บข้อมูลและ snapshot เข้าคิวเท่านั้น
+- `GET /api/results` — อ่านผลลัพธ์เดิมที่มีอยู่สำหรับหน้า Results
+
+ยังไม่มี API สำหรับ Run, Stop, Retry, prepare Storyboard หรือสร้างวิดีโอจาก Queue.
