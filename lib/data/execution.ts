@@ -1,6 +1,7 @@
 import { getD1 } from "@/db";
 import { DataError } from "./errors";
 import { createId } from "./ids";
+import { recordGenerationLog } from "./generation-logs";
 import { selectTopLevelResults } from "./result-deduplication.mjs";
 import { parseResultJson, resolveResultVideoSettings } from "./result-video-settings.mjs";
 import { normalizeVideoModelKey } from "@/lib/pipeline/video-models.js";
@@ -219,6 +220,10 @@ export async function recordQueueEvent(input: Record<string, unknown>) {
       ).bind(message, now, queueItemId),
     ]);
   }
+  await recordGenerationLog({
+    type, queueItemId, projectId: item.projectId, sceneId: sceneId || undefined, metadata,
+    error: safeText(input.error, 500) || undefined, step: safeText(input.step, 120) || undefined,
+  });
   return { type, queueItemId, recordedAt: now };
 }
 

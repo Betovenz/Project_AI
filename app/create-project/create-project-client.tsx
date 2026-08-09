@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, ProviderBadge } from "../ui";
-import { Plus, Save, Send, Trash2, UserRound } from "lucide-react";
+import { ConfirmDeleteModal } from "../shared-modals";
+import { Bell, Check, Copy, GripVertical, HelpCircle, Info, Minus, Pencil, Plus, Save, Send, Trash2, UserRound } from "lucide-react";
 import { LEGACY_VIDEO_MODEL, NEW_PROJECT_VIDEO_MODEL, normalizeVideoModelKey, VIDEO_MODEL_DURATIONS } from "@/lib/pipeline/video-models.js";
 import { buildCentralPromptPreview, CINEMATIC_MOODS, normalizeCinematicMood, normalizeSceneCount, resizeSceneInputs } from "@/lib/data/create-project-settings.mjs";
 
@@ -36,6 +37,21 @@ function videoModelLabel(model: VideoModel) {
   return model === "abra_r2v_10s" ? "Abra R2V 10s" : "Veo 3.1 I2V Lite 8s";
 }
 
+function sceneLabel(index: number, total: number) {
+  if (index === 0) return "เปิดเรื่อง";
+  if (total > 1 && index === total - 1) return "บทสรุป";
+  return `ฉาก ${index + 1}`;
+}
+
+function savedAgoLabel(date: Date) {
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (seconds < 5) return "บันทึกล่าสุดเมื่อสักครู่";
+  if (seconds < 60) return `บันทึกล่าสุดเมื่อ ${seconds} วินาทีที่แล้ว`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `บันทึกล่าสุดเมื่อ ${minutes} นาทีที่แล้ว`;
+  return `บันทึกล่าสุดเมื่อ ${Math.floor(minutes / 60)} ชม. ที่แล้ว`;
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, headers: init?.body ? { "Content-Type": "application/json" } : undefined });
   const payload = await response.json() as { ok: boolean; data?: T; error?: { message: string } };
@@ -53,11 +69,18 @@ export default function CreateProjectClient() {
   const [error, setError] = useState("");
   const [savingDefault, setSavingDefault] = useState(false);
   const [preferenceMessage, setPreferenceMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [, setTick] = useState(0);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [draggedScene, setDraggedScene] = useState<number | null>(null);
+  const [dragOverScene, setDragOverScene] = useState<number | null>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const sceneDurationSec = VIDEO_MODEL_DURATIONS[form.videoModel];
   const effectiveSceneCount = form.sceneInputs.length;
   const totalSeconds = effectiveSceneCount * sceneDurationSec;
-  const customSceneCount = form.sceneInputs.filter((scene) => scene.trim()).length;
-  const randomSceneCount = effectiveSceneCount - customSceneCount;
   const centralPromptPreview = buildCentralPromptPreview(form.tone, form.cinematicMood, form.customMood);
 
   useEffect(() => {
@@ -108,6 +131,12 @@ export default function CreateProjectClient() {
     }).catch((reason) => setError(reason.message)).finally(() => setBusy(false));
   }, []);
 
+  useEffect(() => {
+    if (!lastSavedAt) return;
+    const timer = window.setInterval(() => setTick((value) => value + 1), 5000);
+    return () => window.clearInterval(timer);
+  }, [lastSavedAt]);
+
   const valid = useMemo(() => form.title.trim() && form.career.trim(), [form.title, form.career]);
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -121,6 +150,21 @@ export default function CreateProjectClient() {
     if (form.sceneInputs.length <= 1) return;
     if (form.sceneInputs[index]?.trim() && !window.confirm(`ฉาก ${index + 1} มี Prompt อยู่ ต้องการลบหรือไม่?`)) return;
     update("sceneInputs", form.sceneInputs.filter((_, sceneIndex) => sceneIndex !== index));
+  }
+
+  function duplicateScene(index: number) {
+    if (form.sceneInputs.length >= 10) return;
+    const next = [...form.sceneInputs];
+    next.splice(index + 1, 0, form.sceneInputs[index]);
+    update("sceneInputs", next.slice(0, 10));
+  }
+
+  function reorderScene(from: number, to: number) {
+    if (from === to || from < 0 || to < 0 || from >= form.sceneInputs.length || to >= form.sceneInputs.length) return;
+    const next = [...form.sceneInputs];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    update("sceneInputs", next);
   }
 
   async function setDefaultSceneCount() {
@@ -158,6 +202,7 @@ export default function CreateProjectClient() {
     setBusy(true); setError(""); setMessage("");
     try {
       const id = await save();
+      setLastSavedAt(new Date());
       if (queueAfterSave) {
         await request("/api/queue", { method: "POST", body: JSON.stringify({ projectId: id, provider: form.provider }) });
         window.location.href = "/";
@@ -166,75 +211,227 @@ export default function CreateProjectClient() {
     finally { setBusy(false); }
   }
 
-  return <AppShell active="create"><div className="create-page">
-    <header className="create-head"><h1>Create Project</h1><div className="project-name">{form.title || "โปรเจกต์ใหม่"}</div><div className="project-id">Project ID&nbsp; {projectId || "สร้างเมื่อบันทึก"}</div><span className="saved">{message || (busy ? "กำลังบันทึก…" : "Draft")}</span></header>
-    {error && <div className="api-notice error"><strong>ทำรายการไม่สำเร็จ</strong><span>{error}</span></div>}
-    <div className="create-layout"><div className="create-main">
-      <section className="panel create-section"><div className="section-title"><h2>1. ตัวละครหลัก</h2><span>ถ้ายังไม่เลือก ระบบจะสร้างและบันทึก Character ก่อนทำ Storyboard</span></div>
-        {character ? <div className="auto-character-ready"><UserRound /><div><strong>{character.name}</strong><span>{character.role || form.career}</span><small>Character ID: {character.id} · ใช้ตัวเดิมกับทุกฉาก</small></div></div> : <div className="auto-character-empty"><UserRound /><div><strong>ยังไม่ได้เลือกตัวละคร</strong><span>ระบบจะสร้างตัวละคร{form.gender === "female" ? "หญิง" : "ชาย"}สำหรับอาชีพ {form.career || "ที่ระบุ"} อัตโนมัติ</span></div><a className="outline-blue inline-button" href="/characters">เลือกจาก Characters</a></div>}
-      </section>
+  async function copyProjectId() {
+    if (!projectId) return;
+    try {
+      await navigator.clipboard.writeText(projectId);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch { /* Clipboard permission unavailable; nothing to recover. */ }
+  }
 
-      <section className="panel create-section story-form">
-        <h2>2. ข้อมูลเรื่อง</h2>
-        <div className="form-columns">
-          <div className="form-col story-content-column">
-            <label>ชื่อ Project</label>
-            <input value={form.title} onChange={(e) => update("title", e.target.value)} placeholder="เช่น ภารกิจนักดับเพลิง EP.01" />
-            <label>อาชีพ</label>
-            <input value={form.career} onChange={(e) => update("career", e.target.value)} placeholder="เช่น นักดับเพลิง" />
+  async function confirmDeleteProject() {
+    if (!projectId || deleteBusy) return;
+    setDeleteBusy(true); setDeleteError("");
+    try {
+      await request(`/api/projects/${projectId}`, { method: "DELETE" });
+      window.location.href = "/";
+    } catch (reason) {
+      setDeleteError(reason instanceof Error ? reason.message : "ลบ Project ไม่สำเร็จ");
+      setDeleteBusy(false);
+    }
+  }
+
+  const focusTitleField = () => {
+    titleInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    titleInputRef.current?.focus();
+  };
+
+  return <AppShell active="create"><div className="cp-page">
+    <header className="cp-head">
+      <div className="cp-head-left">
+        <h1>Create Project</h1>
+        <div className="cp-title-row">
+          <strong>{form.title || "โปรเจกต์ใหม่"}</strong>
+          <button type="button" className="cp-edit-title" aria-label="แก้ไขชื่อ Project" onClick={focusTitleField}><Pencil /></button>
+        </div>
+        <div className="cp-meta-row">
+          <span className="cp-id">Project ID: <code>{projectId || "สร้างเมื่อบันทึก"}</code>
+            {projectId && <button type="button" aria-label="คัดลอก Project ID" onClick={() => void copyProjectId()}>{copied ? <Check /> : <Copy />}</button>}
+          </span>
+          <span className="cp-draft-pill">Draft</span>
+          {busy ? <span className="cp-saving">กำลังบันทึก…</span>
+            : message ? <span className="cp-saved"><Check />{message}</span>
+              : lastSavedAt ? <span className="cp-saved"><Check />{savedAgoLabel(lastSavedAt)}</span> : null}
+        </div>
+      </div>
+      <div className="bv2-topbar-actions">
+        <button type="button" className="bv2-icon-btn" aria-label="การแจ้งเตือน"><Bell /><span className="bv2-badge">3</span></button>
+        <button type="button" className="bv2-icon-btn" aria-label="ช่วยเหลือ"><HelpCircle /></button>
+        <button type="button" className="bv2-profile-btn" aria-label="โปรไฟล์ผู้ใช้"><span>BV</span><span><strong>Blue Viral Team</strong><small>Owner</small></span></button>
+      </div>
+    </header>
+
+    {error && <div className="api-notice error"><strong>ทำรายการไม่สำเร็จ</strong><span>{error}</span><button onClick={() => setError("")}>ปิด</button></div>}
+
+    <div className="cp-layout">
+      <div className="cp-col">
+        <section className="panel cp-card">
+          <h2>1. ตัวละครหลัก</h2>
+          {character ? (
+            <div className="cp-character-ready">
+              <span className="cp-character-avatar"><UserRound /></span>
+              <div>
+                <strong>{character.name}</strong>
+                <span>{character.role || form.career}</span>
+                <small>Character ID: {character.id} · ใช้ตัวเดิมกับทุกฉาก</small>
+              </div>
+            </div>
+          ) : (
+            <div className="cp-character-empty">
+              <span className="cp-character-avatar"><UserRound /></span>
+              <div>
+                <strong>ยังไม่ได้เลือกตัวละคร</strong>
+                <span>ระบบจะสร้างตัวละคร{form.gender === "female" ? "หญิง" : "ชาย"}สำหรับอาชีพ {form.career || "ที่ระบุ"} อัตโนมัติ</span>
+              </div>
+              <a className="outline-blue inline-button" href="/characters">เลือกจาก Characters</a>
+            </div>
+          )}
+        </section>
+
+        <section className="panel cp-card">
+          <h2>2. ข้อมูลเรื่อง</h2>
+          <div className="cp-field">
+            <label htmlFor="cp-title">ชื่อ Project</label>
+            <input id="cp-title" ref={titleInputRef} value={form.title} onChange={(e) => update("title", e.target.value)} placeholder="เช่น ภารกิจนักดับเพลิง EP.01" />
+          </div>
+          <div className="cp-field">
+            <label htmlFor="cp-career">อาชีพ (แนวเรื่องหลัก)</label>
+            <input id="cp-career" value={form.career} onChange={(e) => update("career", e.target.value)} placeholder="เช่น นักดับเพลิง" />
+          </div>
+          <div className="cp-field">
             <label>เพศตัวละครหลัก</label>
             <div className="segmented">
-              <button className={form.gender === "male" ? "selected" : ""} onClick={() => update("gender", "male")}>ชาย</button>
-              <button className={form.gender === "female" ? "selected pink-select" : ""} onClick={() => update("gender", "female")}>หญิง</button>
+              <button type="button" className={form.gender === "male" ? "selected" : ""} onClick={() => update("gender", "male")}>ชาย</button>
+              <button type="button" className={form.gender === "female" ? "selected pink-select" : ""} onClick={() => update("gender", "female")}>หญิง</button>
             </div>
+          </div>
+          <div className="cp-field">
             <label htmlFor="cinematic-mood">อารมณ์ภาพยนตร์</label>
             <select id="cinematic-mood" value={form.cinematicMood} onChange={(event) => update("cinematicMood", event.target.value)}>
               {CINEMATIC_MOODS.map((mood) => <option key={mood} value={mood}>{mood}</option>)}
             </select>
-            {form.cinematicMood === "อื่นๆ" && <input className="custom-mood-input" value={form.customMood} maxLength={120} onChange={(event) => update("customMood", event.target.value)} placeholder="ระบุอารมณ์ภาพยนตร์ที่ต้องการ" />}
-            <label>Prompt กลาง / ข้อกำหนดเรื่อง</label>
-            <textarea value={form.tone} onChange={(e) => update("tone", e.target.value)} />
-            <div className="central-prompt-preview"><small>Prompt กลางพร้อม Mood guidance</small><p>{centralPromptPreview}</p></div>
+          </div>
+          {form.cinematicMood === "อื่นๆ" && <div className="cp-field">
+            <label htmlFor="custom-mood">อารมณ์ภาพยนตร์ (กำหนดเอง)</label>
+            <input id="custom-mood" value={form.customMood} maxLength={120} onChange={(event) => update("customMood", event.target.value)} placeholder="ระบุอารมณ์ภาพยนตร์ที่ต้องการ" />
+          </div>}
+          <div className="cp-field">
+            <label htmlFor="cp-tone">Prompt กลาง / ข้อกำหนดเรื่อง</label>
+            <textarea id="cp-tone" value={form.tone} onChange={(e) => update("tone", e.target.value)} />
+          </div>
+          <div className="cp-preview-box"><small>Preview Prompt</small><p>{centralPromptPreview}</p></div>
+        </section>
+      </div>
+
+      <div className="cp-col">
+        <section className="panel cp-card">
+          <h2>การตั้งค่าวิดีโอ / โปรเจกต์</h2>
+          <div className="cp-field-row">
+            <div className="cp-field">
+              <label htmlFor="cp-story-type">รูปแบบเนื้อเรื่อง</label>
+              <input id="cp-story-type" value={form.storyType} onChange={(e) => update("storyType", e.target.value)} />
+            </div>
+            <div className="cp-field">
+              <label className="cp-label-info" htmlFor="video-model">Video Model <Info aria-hidden="true" size={13} /></label>
+              <select id="video-model" value={form.videoModel} disabled={form.provider !== "google-flow"} onChange={(event) => update("videoModel", event.target.value as VideoModel)}>
+                <option value="abra_r2v_10s">Abra R2V 10s — Reference-to-Video</option>
+                <option value="veo_3_1_i2v_lite">Veo 3.1 I2V Lite 8s — Legacy</option>
+              </select>
+            </div>
           </div>
 
-          <div className="form-col video-settings-column">
-            <label>รูปแบบเนื้อเรื่อง</label>
-            <input value={form.storyType} onChange={(e) => update("storyType", e.target.value)} />
+          <div className="cp-field">
             <label>ระบบหลักสำหรับสร้างวิดีโอ</label>
-            <div className="provider-choice provider-buttons">
+            <div className="provider-buttons">
               <button type="button" className={form.provider === "google-flow" ? "active-provider" : ""} onClick={() => update("provider", "google-flow")}><ProviderBadge provider="Google Flow" large /></button>
               <button type="button" className="provider-unavailable" disabled aria-disabled="true" title="Grok ยังไม่เปิดใช้งานใน Unit 1"><ProviderBadge provider="Grok" large /><small>ยังไม่เปิดใช้งาน · Coming later</small></button>
             </div>
-            <div className={`video-model-field ${form.provider === "grok" ? "disabled" : ""}`}>
-              <label htmlFor="video-model">Video Model</label>
-              <select id="video-model" value={form.videoModel} disabled={form.provider !== "google-flow"} onChange={(event) => update("videoModel", event.target.value as VideoModel)}>
-                <option value="abra_r2v_10s">Abra R2V 10s — Reference-to-Video · 10 วินาทีต่อฉาก</option>
-                <option value="veo_3_1_i2v_lite">Veo 3.1 I2V Lite 8s — Legacy · 8 วินาทีต่อฉาก</option>
-              </select>
-              <small>{form.provider === "google-flow" ? `เลือก ${videoModelLabel(form.videoModel)} · ${sceneDurationSec} วินาทีต่อฉาก` : "Grok ยังไม่เปิดใช้งานใน Unit 1"}</small>
+          </div>
+
+          <div className="cp-field">
+            <label htmlFor="scene-count">จำนวนฉาก</label>
+            <div className="cp-stepper">
+              <button type="button" aria-label="ลดจำนวนฉาก" disabled={effectiveSceneCount <= 1} onClick={() => changeSceneCount(effectiveSceneCount - 1)}><Minus /></button>
+              <strong id="scene-count">{effectiveSceneCount}</strong>
+              <button type="button" aria-label="เพิ่มจำนวนฉาก" disabled={effectiveSceneCount >= 10} onClick={() => changeSceneCount(effectiveSceneCount + 1)}><Plus /></button>
+              <button type="button" className="outline-btn compact" disabled={savingDefault} onClick={() => void setDefaultSceneCount()}>{savingDefault ? "กำลังบันทึก…" : "ตั้งเป็นค่าเริ่มต้น"}</button>
             </div>
-            <div className="scene-count-setting">
-              <label htmlFor="scene-count">จำนวนฉาก</label>
-              <div>
-                <select id="scene-count" value={effectiveSceneCount} onChange={(event) => changeSceneCount(Number(event.target.value))}>
-                  {Array.from({ length: 10 }, (_, index) => index + 1).map((count) => <option value={count} key={count}>{count} ฉาก</option>)}
-                </select>
-                <button type="button" disabled={savingDefault} onClick={() => void setDefaultSceneCount()}>{savingDefault ? "กำลังบันทึก…" : "ตั้งเป็นค่าเริ่มต้น"}</button>
-              </div>
-              <small>{preferenceMessage || `รวม ${totalSeconds} วินาทีด้วย ${videoModelLabel(form.videoModel)}`}</small>
+            <small className="cp-hint">{preferenceMessage || `รวม ${totalSeconds} วินาทีด้วย ${videoModelLabel(form.videoModel)}`}</small>
+          </div>
+
+          <div className="cp-field-row">
+            <div className="cp-field">
+              <label>ความยาวต่อฉาก (ประมาณ)</label>
+              <div className="cp-readout">{sceneDurationSec} วินาที</div>
+            </div>
+            <div className="cp-field">
+              <label>ความยาวรวมโดยประมาณ</label>
+              <div className="cp-readout">~{Math.floor(totalSeconds / 60)}:{String(totalSeconds % 60).padStart(2, "0")} นาที</div>
             </div>
           </div>
-        </div>
-      </section>
 
-      <section className="panel create-section scenes-section"><div className="section-title"><h2>3. Storyboard — กำหนดเองหรือสุ่มจาก Prompt กลาง</h2><span>ใส่ข้อความเฉพาะฉากเมื่อมีรายละเอียดชัดเจน หรือเว้นว่างให้ระบบสร้างจาก Prompt กลางและอารมณ์ภาพยนตร์</span><strong>{effectiveSceneCount} ฉาก · {totalSeconds} วินาที</strong></div>
-        <div className="scene-grid dynamic-scenes">{form.sceneInputs.map((scene, index) => <div className="scene-card scene-input-card" key={index}><div><strong>ฉาก {index + 1}</strong><button type="button" disabled={form.sceneInputs.length <= 1} aria-label={`ลบฉาก ${index + 1}`} onClick={() => removeScene(index)}><Trash2 /></button></div><textarea value={scene} onChange={(event) => update("sceneInputs", form.sceneInputs.map((value, sceneIndex) => sceneIndex === index ? event.target.value : value))} placeholder="เว้นว่างได้ — ระบบจะสุ่มเรื่องราวจาก Prompt กลางและอารมณ์ภาพยนตร์" /><small><strong>{scene.trim() ? "กำหนดเอง" : "สุ่มจาก Prompt กลาง"}</strong> · เว้นว่างได้ — ระบบจะสุ่มเรื่องราวจาก Prompt กลางและอารมณ์ภาพยนตร์</small></div>)}<button type="button" className="add-scene" disabled={form.sceneInputs.length >= 10} onClick={() => changeSceneCount(form.sceneInputs.length + 1)}><Plus /><span>เพิ่มฉาก</span><small>เพิ่มฉากว่างสำหรับสุ่มหรือกำหนดเอง</small></button></div>
-      </section>
+          <div className="cp-field">
+            <label htmlFor="cp-summary">สรุปเรื่อง (สำหรับอ้างอิง)</label>
+            <textarea id="cp-summary" value={form.summary} maxLength={300} onChange={(e) => update("summary", e.target.value)} placeholder="สรุปเรื่องสั้นๆ สำหรับอ้างอิงภายใน" />
+            <small className="cp-hint">{form.summary.length} / 300</small>
+          </div>
+        </section>
 
-      <footer className="create-footer"><span>ส่งไป Dashboard &gt; Queue Story — จะยังไม่เจนวิดีโอในหน้านี้</span><div><button className="outline-btn footer-btn" disabled={busy} onClick={() => void perform(false)}><Save /> บันทึกร่าง</button><button className="primary footer-btn" disabled={busy || !valid} onClick={() => void perform(true)}><Send /> สร้างวิดีโอและโปรเจกต์</button></div></footer>
+        <section className="panel cp-card cp-scenes">
+          <h2>โครงเรื่อง / ฉาก (Storyboard &amp; Prompt รายฉาก)</h2>
+          <div className="cp-scene-list">
+            {form.sceneInputs.map((scene, index) => <div
+              key={index}
+              className={`cp-scene-card ${draggedScene === index ? "dragging" : ""} ${dragOverScene === index ? "drag-over" : ""}`}
+              draggable
+              onDragStart={(event) => { setDraggedScene(index); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(index)); }}
+              onDragOver={(event) => { event.preventDefault(); setDragOverScene(index); event.dataTransfer.dropEffect = "move"; }}
+              onDrop={(event) => {
+                event.preventDefault();
+                const source = event.dataTransfer.getData("text/plain");
+                const from = source !== "" ? Number(source) : draggedScene;
+                if (from !== null && !Number.isNaN(from)) reorderScene(from, index);
+                setDraggedScene(null); setDragOverScene(null);
+              }}
+              onDragEnd={() => { setDraggedScene(null); setDragOverScene(null); }}
+            >
+              <button type="button" className="cp-scene-drag" aria-label={`ลากเพื่อย้ายฉาก ${index + 1}`}><GripVertical /></button>
+              <div className="cp-scene-body">
+                <div className="cp-scene-head">
+                  <div className="cp-scene-head-label"><strong>ฉาก {index + 1}</strong><small>{sceneLabel(index, form.sceneInputs.length)}</small></div>
+                  <div className="cp-scene-actions">
+                    <button type="button" aria-label={`ทำสำเนาฉาก ${index + 1}`} disabled={form.sceneInputs.length >= 10} onClick={() => duplicateScene(index)}><Copy /></button>
+                    <button type="button" className="delete" aria-label={`ลบฉาก ${index + 1}`} disabled={form.sceneInputs.length <= 1} onClick={() => removeScene(index)}><Trash2 /></button>
+                  </div>
+                </div>
+                <textarea value={scene} onChange={(event) => update("sceneInputs", form.sceneInputs.map((value, sceneIndex) => sceneIndex === index ? event.target.value : value))} placeholder="เว้นว่างได้ — ระบบจะสุ่มเรื่องราวจาก Prompt กลางและอารมณ์ภาพยนตร์" />
+                <div className="cp-scene-foot"><strong>{scene.trim() ? "กำหนดเอง" : "สุ่มจาก Prompt กลาง"}</strong><span>{scene.length} / 500</span></div>
+              </div>
+            </div>)}
+            <button type="button" className="cp-add-scene" disabled={form.sceneInputs.length >= 10} onClick={() => changeSceneCount(form.sceneInputs.length + 1)}><Plus /><span>เพิ่มฉาก</span></button>
+          </div>
+        </section>
+      </div>
     </div>
 
-    <aside className="project-summary panel"><div className="summary-title"><h2>สรุปโปรเจกต์</h2><span>{valid ? "พร้อมเตรียมคิว" : "กรอกข้อมูล"}</span><b>{valid ? "100%" : "40%"}</b></div><div className="summary-project"><small>PROJECT</small><strong>{form.title || "ยังไม่ได้ตั้งชื่อ"}</strong><span>ID {projectId || "—"}</span></div><div className="summary-character auto-summary"><UserRound /><span><strong>{character?.name || "สร้างอัตโนมัติ"}</strong><small>{form.career || "รอระบุอาชีพ"}</small><i><b>{form.gender === "female" ? "หญิง" : "ชาย"}</b></i></span></div><label className="summary-label">ระบบหลัก</label><ProviderBadge provider="Google Flow" large /><div className="summary-video-model"><small>VIDEO MODEL</small><strong>{videoModelLabel(form.videoModel)}</strong><span>{sceneDurationSec} วินาทีต่อฉาก</span></div><div className="summary-mood"><small>อารมณ์ภาพยนตร์</small><strong>{form.cinematicMood === "อื่นๆ" ? form.customMood.trim() || "อื่นๆ" : form.cinematicMood}</strong></div><div className="summary-metrics"><div><b>▣</b><strong>{effectiveSceneCount}</strong><span>ฉาก</span></div><div><b>◷</b><strong>{totalSeconds}</strong><span>วินาทีเมื่อเข้าคิว</span></div></div><div className="summary-scene-sources"><span><strong>{customSceneCount}</strong> กำหนดเอง</span><span><strong>{randomSceneCount}</strong> สุ่มจาก Prompt กลาง</span></div><div className="readiness"><div><span>Pipeline</span><b>3 ขั้นตอน</b></div><p>✓ Character พร้อมก่อน Storyboard</p><p>✓ ฉากที่กรอกใช้ข้อความนั้นเป็น source of truth</p><p>✓ ฉากว่างสุ่มจาก Prompt กลาง + Mood</p></div></aside>
-    </div>
+    <footer className="cp-footer">
+      <button type="button" className="danger" disabled={!projectId || busy} onClick={() => setDeleteOpen(true)}><Trash2 /> Delete Project</button>
+      <div className="cp-footer-actions">
+        <button type="button" className="outline-btn footer-btn" disabled={busy} onClick={() => void perform(false)}><Save /> Save Draft</button>
+        <button type="button" className="primary footer-btn" disabled={busy || !valid} onClick={() => void perform(true)}><Send /> Queue Project / Start</button>
+      </div>
+    </footer>
+
+    <ConfirmDeleteModal
+      open={deleteOpen}
+      title="ลบ Project"
+      itemName={form.title || "โปรเจกต์นี้"}
+      description="การลบนี้ถาวรและไม่สามารถกู้คืนได้ ข้อมูลโปรเจกต์ทั้งหมดจะถูกลบออกจากระบบ"
+      pending={deleteBusy}
+      error={deleteError}
+      onCancel={() => { if (!deleteBusy) { setDeleteOpen(false); setDeleteError(""); } }}
+      onConfirm={() => void confirmDeleteProject()}
+    />
   </div></AppShell>;
 }

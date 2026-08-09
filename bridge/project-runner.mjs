@@ -261,29 +261,31 @@ async function run(context) {
         }
       : null;
     if (!final) {
-      final = clips.length === 1
-        ? {
-            localUrl: clips[0].localUrl,
-            localFile: clips[0].localFile,
-            durationSeconds: actualClipDurations[0],
-            expectedDurationSeconds: actualClipDurations[0],
-          }
-        : await mergeSceneVideos(clips, context.queueItemId, context.mediaDir, context.mediaBaseUrl, {
+      if (clips.length === 1) {
+        final = {
+          localUrl: clips[0].localUrl,
+          localFile: clips[0].localFile,
+          durationSeconds: actualClipDurations[0],
+          expectedDurationSeconds: actualClipDurations[0],
+        };
+      } else {
+        final = await mergeSceneVideos(clips, context.queueItemId, context.mediaDir, context.mediaBaseUrl, {
           videoModel: videoConfig.videoModel,
           sceneDurationSeconds: videoConfig.durationSeconds,
         });
-      await event(context, {
-        type: "queue.merge.completed",
-        sceneCount: clips.length,
-        media: {
-          localUrl: final.localUrl,
-          videoModel: videoConfig.videoModel,
-          expectedDurationSeconds: probedAggregateDuration,
-          actualDurationSeconds: final.durationSeconds,
-          modelDurationSeconds: modelAggregateDuration,
-          sceneVideoMediaIds,
-        },
-      });
+        await event(context, {
+          type: "queue.merge.completed",
+          sceneCount: clips.length,
+          media: {
+            localUrl: final.localUrl,
+            videoModel: videoConfig.videoModel,
+            expectedDurationSeconds: probedAggregateDuration,
+            actualDurationSeconds: final.durationSeconds,
+            modelDurationSeconds: modelAggregateDuration,
+            sceneVideoMediaIds,
+          },
+        });
+      }
     }
     const actualAggregateDuration = validateVideoFile(final.localFile, probedAggregateDuration, "Final merged video");
     await event(context, {

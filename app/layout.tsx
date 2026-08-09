@@ -11,6 +11,8 @@ import "./video-model.css";
 import "./sidebar-flow-status.css";
 import "./create-project-settings.css";
 import "./shared-modals.css";
+import "./logs-modal.css";
+import "./drafts-modal.css";
 
 export const metadata: Metadata = {
   title: "Blue Viral — Unit 1",

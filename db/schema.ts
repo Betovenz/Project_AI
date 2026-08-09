@@ -193,6 +193,48 @@ export const results = sqliteTable(
   ],
 );
 
+export const generationLogs = sqliteTable(
+  "generation_logs",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    queueItemId: text("queue_item_id")
+      .notNull()
+      .references(() => queueItems.id, { onDelete: "cascade" }),
+    sceneId: text("scene_id").references(() => scenes.id, {
+      onDelete: "set null",
+    }),
+    eventType: text("event_type").notNull(),
+    level: text("level").notNull().default("info"),
+    step: text("step"),
+    message: text("message").notNull(),
+    errorMessage: text("error_message"),
+    detailJson: text("detail_json").notNull().default("{}"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    index("generation_logs_project_created_idx").on(
+      table.projectId,
+      table.createdAt,
+    ),
+    index("generation_logs_queue_item_id_idx").on(table.queueItemId),
+    check(
+      "generation_logs_event_type_check",
+      sql`${table.eventType} in (
+        'character.started', 'character.accepted', 'character.completed',
+        'character.reference.started', 'character.reference.completed',
+        'flow.project.created',
+        'scene.image.started', 'scene.image.accepted', 'scene.image.completed',
+        'scene.video.started', 'scene.video.accepted', 'scene.video.completed',
+        'queue.finalizing', 'queue.merge.completed', 'queue.completed', 'queue.failed', 'queue.stopped'
+      )`,
+    ),
+    check("generation_logs_level_check", sql`${table.level} in ('info', 'error')`),
+  ],
+);
+
 export const savedInputs = sqliteTable(
   "saved_inputs",
   {
@@ -220,4 +262,5 @@ export type Scene = typeof scenes.$inferSelect;
 export type QueueItem = typeof queueItems.$inferSelect;
 export type Result = typeof results.$inferSelect;
 export type SavedInput = typeof savedInputs.$inferSelect;
+export type GenerationLog = typeof generationLogs.$inferSelect;
 export type AppPreference = typeof appPreferences.$inferSelect;

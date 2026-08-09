@@ -1,12 +1,15 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   CirclePlus, Clock3, FileText, LayoutDashboard, List,
-  Mars, Music2, PanelsTopLeft, Settings, SquarePlay,
+  Mars, Music2, PanelsTopLeft, ScrollText, Settings, SquarePlay,
   TimerReset, UserRound, UsersRound, Venus
 } from "lucide-react";
 import { ExtensionSidebarStatus } from "./extension-sidebar-status";
 import { FlowAccountSidebarStatus } from "./flow-account-sidebar-status";
+import { LogsModal } from "./logs-modal";
 
 const nav = [
   { key: "dashboard", icon: LayoutDashboard, label: "Dashboard", href: "/" },
@@ -21,10 +24,14 @@ const nav = [
 ];
 
 export function AppShell({ active, children }: { active: string; children: ReactNode }) {
+  const [logsOpen, setLogsOpen] = useState(false);
   return <div className="app-shell">
     <aside className="sidebar">
       <Link href="/" className="brand" aria-label="Blue Viral Dashboard"><span className="brand-sprite" aria-hidden="true"></span></Link>
-      <nav>{nav.map((item) => { const Icon = item.icon; return <Link key={item.key} href={item.href} className={`${active === item.key ? "active" : ""} ${item.dividerBefore ? "nav-spacer" : ""}`}><b><Icon size={20} strokeWidth={1.8}/></b><span>{item.label}</span></Link>})}</nav>
+      <nav>
+        {nav.map((item) => { const Icon = item.icon; return <Link key={item.key} href={item.href} className={`${active === item.key ? "active" : ""} ${item.dividerBefore ? "nav-spacer" : ""}`}><b><Icon size={20} strokeWidth={1.8}/></b><span>{item.label}</span></Link>})}
+        <button type="button" onClick={() => setLogsOpen(true)}><b><ScrollText size={20} strokeWidth={1.8}/></b><span>Logs</span></button>
+      </nav>
       <div className="sidebar-status-stack">
         <FlowAccountSidebarStatus />
         <ExtensionSidebarStatus />
@@ -32,6 +39,7 @@ export function AppShell({ active, children }: { active: string; children: React
       <footer className="sidebar-footer"><small>© 2025 Blue Viral</small><small>v2.1.0</small></footer>
     </aside>
     <main>{children}</main>
+    <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} />
   </div>;
 }
 

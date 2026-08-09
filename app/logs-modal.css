@@ -1,0 +1,26 @@
+.bv-logs-modal{width:min(720px,calc(100vw - 36px))}
+.bv-logs-toolbar{padding:12px 20px 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bv-logs-toggle{display:flex;border:1px solid #34526b;border-radius:7px;overflow:hidden}
+.bv-logs-toggle button{height:32px;padding:0 14px;border:0;background:transparent;color:#8fa0ae;font-size:12px;font-weight:500;cursor:pointer}
+.bv-logs-toggle button.active{background:linear-gradient(135deg,#0870ff,#0752d6);color:#fff}
+.bv-logs-refresh{width:32px;height:32px;border:1px solid #3c5367;border-radius:6px;background:#081d2e;color:#cbd5df;display:grid;place-items:center;cursor:pointer}
+.bv-logs-refresh:hover:not(:disabled){border-color:#168cff;color:#fff}
+.bv-logs-refresh svg{width:15px}
+.bv-logs-list{padding:14px 20px 20px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.bv-logs-empty{padding:40px 0;text-align:center;color:#718293;font-size:13px}
+.bv-logs-row{display:flex;gap:10px;padding:11px 12px;border:1px solid #263f53;border-radius:8px;background:rgba(6,24,40,.5)}
+.bv-logs-row.error{border-color:#8b3841;background:rgba(40,17,23,.4)}
+.bv-logs-icon{flex:0 0 auto;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;background:#0c2740;color:#3fb7ff}
+.bv-logs-icon svg{width:14px;height:14px}
+.bv-logs-row.error .bv-logs-icon{background:#291117;color:#ff656c}
+.bv-logs-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.bv-logs-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.bv-logs-row-head strong{min-width:0;font-size:13px;font-weight:600;color:#f1f5f9;overflow-wrap:anywhere}
+.bv-logs-row-head time{flex:0 0 auto;font-size:11px;color:#718293}
+.bv-logs-body>small{color:#8fa0ae;font-size:11px}
+.bv-logs-dev{margin-top:6px;padding-top:8px;border-top:1px solid #263f53;display:flex;flex-direction:column;gap:4px}
+.bv-logs-dev>div{display:flex;gap:8px;font-size:11px}
+.bv-logs-dev>div>span{flex:0 0 60px;color:#718293}
+.bv-logs-dev code{color:#9fd3ff;font-family:Consolas,monospace;overflow-wrap:anywhere}
+.bv-logs-dev pre{margin:4px 0 0;padding:8px;border-radius:6px;background:#02070c;color:#aeb9c5;font-size:10.5px;font-family:Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
+@media(max-width:640px){.bv-logs-modal{width:calc(100vw - 20px)}.bv-logs-toolbar{padding-left:14px;padding-right:14px}.bv-logs-list{padding:12px 14px 14px}}

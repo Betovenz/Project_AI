@@ -3,17 +3,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowDown, ArrowRight, ArrowUp, Bell, Check, CirclePause,
+  Activity, ArrowDown, ArrowRight, ArrowUp, Bell, Check, CirclePause,
   Clapperboard, FilePenLine, FileText, GripVertical, HelpCircle,
   List, LoaderCircle, MoreVertical, Play, Plus, RefreshCcw,
   Settings2, Shuffle, Sparkles, TimerReset, Trash2,
-  UserRound, Video, Workflow,
 } from "lucide-react";
 import { useExtensionBridgeStatus } from "@/lib/client/extension-status";
 import { localBridgeFetch } from "@/lib/client/local-bridge";
 import { resolveDashboardVideoSummary } from "@/lib/data/dashboard-video-summary.mjs";
 import { AppShell, CharacterPortrait, ProviderBadge } from "./ui";
 import { ConfirmDeleteModal, VideoModal, VideoPlayButton } from "./shared-modals";
+import { DraftsModal } from "./drafts-modal";
 
 type Provider = "google-flow" | "grok";
 type VideoModel = "abra_r2v_10s" | "veo_3_1_i2v_lite";
@@ -114,36 +114,47 @@ function itemProgress(item: QueueItem, rows: Result[], sceneCount: number) {
 }
 
 function queueTimeLabel(item: QueueItem, index: number, processingItem: QueueItem | undefined) {
-  if (item.status === "processing") return elapsed(item.startedAt);
-  if (item.status === "stopped" || item.status === "failed") return "—";
+  if (item.status === "processing") {
+    const started = item.startedAt ? new Date(item.startedAt) : null;
+    const clock = started ? `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}` : "";
+    return <><strong>{elapsed(item.startedAt)}</strong>{clock && <small>เริ่มเมื่อ {clock}</small>}</>;
+  }
+  if (item.status === "stopped" || item.status === "failed") return <strong>—</strong>;
   const queuePosition = processingItem ? index : index + 1;
   const estimateSec = Math.max(18, queuePosition * 18);
-  return <>คิวที่ {queuePosition} · โดยประมาณ {formatDuration(estimateSec)}</>;
+  return <><strong>คิวที่ {queuePosition}</strong><small>โดยประมาณ {formatDuration(estimateSec)}</small></>;
 }
 
 function TablePipelineSteps({ step, status }: { step: number; status: string }) {
   const steps = [
-    { n: 1, label: "Storyboard Image", icon: UserRound },
-    { n: 2, label: "Scene Video", icon: Video },
-    { n: 3, label: "Finalize", icon: Workflow },
+    { n: 1, label: "Storyboard Image" },
+    { n: 2, label: "Scene Video" },
+    { n: 3, label: "Finalize" },
   ];
   const currentStep = status === "queued" ? 1 : Math.min(3, Math.max(1, step));
-  return <div className="bv-table-pipeline" aria-label={`ขั้นตอน ${currentStep}/3`}>
-    {steps.map(({ n, label, icon: Icon }) => {
-      const done = status === "completed" || currentStep > n;
-      const active = (status === "processing" || status === "queued") && currentStep === n;
-      const interrupted = ["stopped", "failed"].includes(status) && currentStep === n;
-      return <div key={n} className={done ? "done" : active ? "active" : interrupted ? "interrupted" : "pending"}>
-        <b>{done ? <Check /> : <Icon />}</b><span>{label}</span>
-      </div>;
-    })}
-    <small className="bv-table-pipeline-step">{currentStep}/3</small>
+  const currentLabel = steps[currentStep - 1].label;
+  const labelTone = status === "completed" ? "done" : ["stopped", "failed"].includes(status) ? "interrupted" : "active";
+  return <div className="bv-table-pipeline" aria-label={`ขั้นตอน ${currentStep}/3 ${currentLabel}`}>
+    <span className={`bv-table-pipeline-label ${labelTone}`}>{currentLabel} <b>({currentStep}/3)</b></span>
+    <div className="bv-table-pipeline-nodes">
+      {steps.map(({ n, label }) => {
+        const done = status === "completed" || currentStep > n;
+        const active = (status === "processing" || status === "queued") && currentStep === n;
+        const interrupted = ["stopped", "failed"].includes(status) && currentStep === n;
+        return <div key={n} className={done ? "done" : active ? "active" : interrupted ? "interrupted" : "pending"} title={label}>
+          <b>{done ? <Check /> : null}</b>
+        </div>;
+      })}
+    </div>
   </div>;
 }
 
 function StatusBadge({ item, progress }: { item: QueueItem; progress: number }) {
   if (item.status === "processing") {
-    return <span className="bv2-status-badge processing"><LoaderCircle className="spin" />Processing {progress}%</span>;
+    return <span className="bv2-status-stack">
+      <span className="bv2-status-badge processing"><LoaderCircle className="spin" />Processing</span>
+      <small>{progress}%</small>
+    </span>;
   }
   if (item.status === "queued") return <span className="bv2-status-badge queued">Queued</span>;
   if (item.status === "stopped") return <span className="bv2-status-badge stopped">Stopped</span>;
@@ -168,6 +179,9 @@ export default function DashboardClient() {
   const [deleteCandidate, setDeleteCandidate] = useState<QueueItem | null>(null);
   const [deleteError, setDeleteError] = useState("");
   const [selectedVideo, setSelectedVideo] = useState<Result | null>(null);
+  const [draftsModalOpen, setDraftsModalOpen] = useState(false);
+  const [draftDeleteCandidate, setDraftDeleteCandidate] = useState<Project | null>(null);
+  const [draftDeleteError, setDraftDeleteError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -210,7 +224,17 @@ export default function DashboardClient() {
   const activeQueue = queue.filter((item) => ["queued", "processing", "stopped", "failed"].includes(item.status));
   const processingItem = queue.find((item) => item.status === "processing");
   const retryableQueue = queue.filter((item) => item.status === "stopped" || item.status === "failed");
-  const drafts = projects.filter((project) => project.status === "draft").slice(0, 4);
+  const allDrafts = projects.filter((project) => project.status === "draft");
+  const drafts = allDrafts.slice(0, 4);
+  const draftRows = allDrafts.map((project) => {
+    const video = videoDisplay(undefined, project);
+    return {
+      id: project.id,
+      title: project.title,
+      updatedLabel: `อัปเดต ${relativeTime(project.updatedAt)} · 9:16`,
+      modelLabel: `${video.label}${video.durationSec ? ` · ${video.sceneCount} ฉาก` : ""}`,
+    };
+  });
   const visibleResults = results.filter((result) => result.status === "completed" && result.outputUrl).slice(0, 4);
   const draftCount = projects.filter((project) => project.status === "draft").length;
   const completedCount = results.filter((result) => result.status === "completed" && result.outputUrl).length;
@@ -231,6 +255,35 @@ export default function DashboardClient() {
   const addDraftToQueue = async (project: Project) => {
     const provider = project.draft?.content?.provider === "grok" ? "grok" : "google-flow";
     await api("/api/queue", { method: "POST", body: JSON.stringify({ projectId: project.id, provider }) });
+  };
+
+  const queueDraftById = (id: string) => {
+    const project = allDrafts.find((candidate) => candidate.id === id);
+    if (project) void perform(`queue-${id}`, () => addDraftToQueue(project), "เพิ่ม Draft เข้า Queue แล้ว");
+  };
+
+  const requestDeleteDraft = (id: string) => {
+    const project = allDrafts.find((candidate) => candidate.id === id);
+    if (!project) return;
+    setDraftDeleteError("");
+    setDraftDeleteCandidate(project);
+  };
+
+  const confirmDeleteDraft = async () => {
+    if (!draftDeleteCandidate || busy) return;
+    const candidate = draftDeleteCandidate;
+    setBusy(`delete-draft-${candidate.id}`);
+    setDraftDeleteError("");
+    try {
+      await api(`/api/projects/${candidate.id}`, { method: "DELETE" });
+      setDraftDeleteCandidate(null);
+      setToast("ลบ Draft Project แล้ว");
+      await load();
+    } catch (reason) {
+      setDraftDeleteError(reason instanceof Error ? reason.message : "ลบ Draft Project ไม่สำเร็จ");
+    } finally {
+      setBusy("");
+    }
   };
 
   const persistOrder = async (items: QueueItem[]) => {
@@ -360,7 +413,7 @@ export default function DashboardClient() {
 
       <div className="bv2-body-layout">
         <div className="bv2-main-column">
-          <section className={`panel bv2-queue-panel ${manageMode ? "manage" : ""}`}>
+          <section id="queue" className={`panel bv2-queue-panel ${manageMode ? "manage" : ""}`}>
             <div className="bv2-queue-head">
               <h2>คิวงานที่กำลังดำเนินการ</h2>
               <div className="bv2-queue-actions">
@@ -372,7 +425,7 @@ export default function DashboardClient() {
               </div>
             </div>
             <div className="bv2-queue-table">
-              <div className="bv2-queue-columns"><span>#</span><span>Story / Project</span><span>Provider</span><span>Current Step</span><span>Time</span><span>Status</span><span>Actions</span></div>
+              <div className="bv2-queue-columns"><span>#</span><span>Story / Project</span><span>Provider</span><span>ขั้นตอนปัจจุบัน</span><span>เวลา</span><span>สถานะ</span><span>การดำเนินการ</span></div>
               {activeQueue.length === 0 && <div className="bv2-empty-row">ยังไม่มี Project ในคิวงาน</div>}
               {activeQueue.map((item, index) => {
                 const project = projectMap.get(item.projectId) || item.snapshot?.project;
@@ -396,7 +449,8 @@ export default function DashboardClient() {
                     {portrait(project, (index % 6) + 1, "queue-photo")}
                     <span>
                       <strong>{project?.title || "Untitled Project"}</strong>
-                      <small>{creator} · Long Video · 9:16</small>
+                      <small>{creator}</small>
+                      <span className="bv2-queue-tags"><i>Long Video</i><i>9:16</i></span>
                     </span>
                   </div>
                   <ProviderBadge provider={item.provider === "grok" ? "Grok" : "Google Flow"} />
@@ -421,14 +475,26 @@ export default function DashboardClient() {
         </div>
 
         <aside className="bv2-right-rail">
-          <section className="bv2-stats-stack">
-            <article className="bv2-stat-mini blue"><FileText /><span><small>Draft Projects</small><strong>{draftCount}</strong></span></article>
-            <article className="bv2-stat-mini violet"><List /><span><small>In Queue</small><strong>{activeQueue.length}</strong></span></article>
-            <article className="bv2-stat-mini green"><TimerReset /><span><small>Completed Results</small><strong>{completedCount}</strong></span></article>
+          <section className="panel bv2-status-overview">
+            <div className="bv2-side-head"><h2><Activity />ภาพรวมสถานะ</h2></div>
+            <div className="bv2-stats-grid">
+              <article className="bv2-stat-card blue">
+                <FileText /><strong>{draftCount}</strong><small>ร่างโปรเจกต์</small>
+                <Link href="/create-project">ดูทั้งหมด <ArrowRight /></Link>
+              </article>
+              <article className="bv2-stat-card violet">
+                <List /><strong>{activeQueue.length}</strong><small>ในคิวงาน</small>
+                <a href="#queue">ดูทั้งหมด <ArrowRight /></a>
+              </article>
+              <article className="bv2-stat-card green">
+                <TimerReset /><strong>{completedCount}</strong><small>ผลลัพธ์เสร็จสิ้น</small>
+                <Link href="/results">ดูทั้งหมด <ArrowRight /></Link>
+              </article>
+            </div>
           </section>
 
           <section className="panel bv2-drafts">
-            <div className="bv2-side-head"><h2>ร่างโปรเจกต์ (Drafts)</h2><Link href="/create-project">ดูทั้งหมด</Link></div>
+            <div className="bv2-side-head"><h2>ร่างโปรเจกต์ (Drafts)</h2><button type="button" onClick={() => setDraftsModalOpen(true)}>ดูทั้งหมด</button></div>
             <div className="bv2-draft-list">
               {drafts.length === 0 && <div className="bv2-empty-row">ยังไม่มี Draft Project</div>}
               {drafts.map((project) => {
@@ -490,6 +556,24 @@ export default function DashboardClient() {
         projectTitle={selectedVideo?.projectTitle || projectMap.get(selectedVideo?.projectId || "")?.title || "Final Video"}
         projectId={selectedVideo?.projectId || ""}
         onClose={() => setSelectedVideo(null)}
+      />
+      <DraftsModal
+        open={draftsModalOpen}
+        onClose={() => setDraftsModalOpen(false)}
+        drafts={draftRows}
+        busy={busy}
+        onQueue={queueDraftById}
+        onDelete={requestDeleteDraft}
+      />
+      <ConfirmDeleteModal
+        open={Boolean(draftDeleteCandidate)}
+        title="ลบ Draft Project"
+        itemName={draftDeleteCandidate?.title || ""}
+        description="การลบนี้ถาวรและไม่สามารถกู้คืนได้ ข้อมูลร่างโปรเจกต์ทั้งหมดจะถูกลบออกจากระบบ"
+        pending={Boolean(draftDeleteCandidate && busy === `delete-draft-${draftDeleteCandidate.id}`)}
+        error={draftDeleteError}
+        onCancel={() => { if (!busy) { setDraftDeleteCandidate(null); setDraftDeleteError(""); } }}
+        onConfirm={() => void confirmDeleteDraft()}
       />
     </div>
   </AppShell>;
