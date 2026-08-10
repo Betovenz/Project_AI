@@ -14,9 +14,8 @@ function sample<T>(items: readonly T[]): T {
 export async function POST(request: Request) {
   try {
     const payload = await readJsonObject(request);
-    if (payload.provider !== "google-flow") {
-      throw new DataError(400, "PROVIDER_OUT_OF_SCOPE", "Auto Play generation currently supports google-flow only");
-    }
+    const provider = payload.provider === "grok" ? "grok" : payload.provider === "google-flow" ? "google-flow" : null;
+    if (!provider) throw new DataError(400, "PROVIDER_OUT_OF_SCOPE", "Auto Play supports google-flow or grok");
     const career = sample(careers);
     const storyType = sample(storyTypes);
     const gender = Math.random() > 0.5 ? "female" : "male";
@@ -26,12 +25,12 @@ export async function POST(request: Request) {
       gender,
       storyType,
       tone: sample(tones),
-      provider: "google-flow",
+      provider,
       sceneCount: 0,
       sceneInputs: [],
       summary: `Auto Play สร้างเรื่องราวอาชีพ${career}แบบ 1 ฉาก`,
     });
-    const queueItem = await enqueueProject(project.id, "google-flow");
+    const queueItem = await enqueueProject(project.id, provider);
     return apiSuccess({ project, queueItem }, 201);
   } catch (error) {
     return apiError(error);

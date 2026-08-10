@@ -13,6 +13,8 @@ import "./create-project-settings.css";
 import "./shared-modals.css";
 import "./logs-modal.css";
 import "./drafts-modal.css";
+import "./characters-drawer.css";
+import "./results-cards.css";
 
 export const metadata: Metadata = {
   title: "Blue Viral — Unit 1",

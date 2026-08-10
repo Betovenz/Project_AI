@@ -60,19 +60,16 @@ test("every invalid model contract leaves the queue unclaimed", () => {
   }
 });
 
-test("main queue and release preflight are Google Flow only and ignore historical Grok rows", () => {
+test("main queue and release preflight support Google Flow and Grok rows", () => {
   const queue = fs.readFileSync(new URL("../lib/data/queue.ts", import.meta.url), "utf8");
   const queueRoute = fs.readFileSync(new URL("../app/api/queue/route.ts", import.meta.url), "utf8");
   const autoplay = fs.readFileSync(new URL("../app/api/autoplay/route.ts", import.meta.url), "utf8");
-  assert.match(queue, /QUEUE_PROVIDERS = \["google-flow"\]/);
-  assert.match(queue, /status = 'queued' AND provider = 'google-flow'/);
-  assert.match(queue, /status='queued' AND provider='google-flow'/);
-  assert.match(queue, /status IN \('failed','stopped'\) AND provider='google-flow'/);
-  assert.match(queue, /item\.provider !== "google-flow"/);
-  assert.doesNotMatch(queueRoute, /payload\.provider === "grok"/);
+  assert.match(queue, /QUEUE_PROVIDERS = \["google-flow", "grok"\]/);
+  assert.match(queue, /provider IN \('google-flow','grok'\)/);
+  assert.match(queue, /item\.provider !== "google-flow" && item\.provider !== "grok"/);
+  assert.match(queueRoute, /payload\.provider === "grok"/);
   assert.match(queueRoute, /PROVIDER_OUT_OF_SCOPE/);
-  assert.match(autoplay, /payload\.provider !== "google-flow"/);
-  assert.doesNotMatch(autoplay, /payload\.provider !== "google-flow" && payload\.provider !== "grok"/);
+  assert.match(autoplay, /payload\.provider === "grok"/);
 });
 
 test("runtime payload, checkpoint identity, aggregate metadata and API validation carry the exact model", () => {

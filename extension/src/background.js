@@ -36,6 +36,33 @@ const AUTO_CAPTURE_DEBOUNCE_MS = 1_500;
 
 let providerCache = {};
 const autoCaptureTimers = new Map();
+let grokStatsig = null;
+let grokStatsigAt = 0;
+const GROK_STATSIG_MAX_AGE = 45_000;
+
+function invalidGrokStatsig(value) {
+  if (typeof value !== "string" || value.length < 10) return true;
+  try {
+    return atob(value).startsWith("x0:");
+  } catch {
+    return false;
+  }
+}
+
+function captureGrokStatsig(details) {
+  const header = (details.requestHeaders || []).find((row) => String(row.name || "").toLowerCase() === "x-statsig-id");
+  if (invalidGrokStatsig(header?.value)) return;
+  grokStatsig = header.value;
+  grokStatsigAt = Date.now();
+}
+
+try {
+  const filter = { urls: ["https://grok.com/rest/*", "https://*.grok.com/rest/*"] };
+  chrome.webRequest.onBeforeSendHeaders.addListener(captureGrokStatsig, filter, ["requestHeaders", "extraHeaders"]);
+  chrome.webRequest.onSendHeaders.addListener(captureGrokStatsig, filter, ["requestHeaders", "extraHeaders"]);
+} catch {
+  // Grok image generation can still work; video will surface a clear provider error.
+}
 
 async function extensionInstallId() {
   const stored = await chrome.storage.local.get("installId");
@@ -198,6 +225,36 @@ async function handleInbound(rawMessage) {
     return;
   }
 
+  if (action === ACTION.GENERATE_GROK) {
+    try {
+      const result = await generateGrokMedia(message.jobId, message.data);
+      bus.send(envelope(MSG.EXT_RESULT, message.jobId, { action, ok: true, ...result }));
+    } catch (error) {
+      sendError(message.jobId, error instanceof Error ? error.message : "Grok generation failed");
+    }
+    return;
+  }
+
+  if (action === ACTION.SCAN_TIKTOK_PROFILE) {
+    try {
+      const result = await scanTikTokProfile(message.data);
+      bus.send(envelope(MSG.EXT_RESULT, message.jobId, { action, ok: true, ...result }));
+    } catch (error) {
+      sendError(message.jobId, error instanceof Error ? error.message : "TikTok profile scan failed");
+    }
+    return;
+  }
+
+  if (action === ACTION.PUBLISH_TIKTOK) {
+    try {
+      const result = await publishTikTokWeb(message.data);
+      bus.send(envelope(MSG.EXT_RESULT, message.jobId, { action, ok: true, ...result }));
+    } catch (error) {
+      sendError(message.jobId, error instanceof Error ? error.message : "TikTok Web publish failed");
+    }
+    return;
+  }
+
   sendError(message.jobId, "action is not allowed");
 }
 
@@ -208,6 +265,65 @@ function pingResult() {
     connected: bus.connected,
     timestamp: new Date().toISOString(),
   };
+}
+
+async function waitForFreshGrokStatsig(tabId) {
+  if (grokStatsig && Date.now() - grokStatsigAt < GROK_STATSIG_MAX_AGE) return grokStatsig;
+  grokStatsig = null;
+  grokStatsigAt = 0;
+  await chrome.tabs.update(tabId, { url: "https://grok.com/", autoDiscardable: false });
+  await waitForTabComplete(tabId, 20_000);
+  await chrome.tabs.update(tabId, { url: "https://grok.com/imagine", autoDiscardable: false });
+  await waitForTabComplete(tabId, 20_000);
+  const deadline = Date.now() + 12_000;
+  while (!grokStatsig && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  if (!grokStatsig) throw new Error("Grok did not provide a signed generation token; open Grok Imagine and retry");
+  return grokStatsig;
+}
+
+async function ensureGrokGenerationTab() {
+  const status = await providerStatus(PROVIDER.GROK);
+  if (status.loginState !== "signed_in") {
+    throw new Error("Sign in to grok.com in this Chrome profile before running Grok Mode");
+  }
+  const tabs = await queryProviderTabs(PROVIDER.GROK);
+  let tab = tabs.find((row) => /^https:\/\/grok\.com\/imagine/i.test(row.url || "")) || tabs[0];
+  if (!tab?.id) {
+    tab = await chrome.tabs.create({ url: PROVIDERS[PROVIDER.GROK].url, active: false });
+    await waitForTabComplete(tab.id, 25_000);
+  }
+  if (!/^https:\/\/grok\.com\/imagine/i.test(tab.url || "")) {
+    await chrome.tabs.update(tab.id, { url: PROVIDERS[PROVIDER.GROK].url, autoDiscardable: false });
+    await waitForTabComplete(tab.id, 25_000);
+  }
+  return tab.id;
+}
+
+async function generateGrokMedia(jobId, input) {
+  const imagePrompt = String(input.imagePrompt || "").trim();
+  const videoPrompt = String(input.videoPrompt || imagePrompt).trim();
+  const sourceImageDataUrl = String(input.sourceImageDataUrl || "");
+  if (!imagePrompt || !videoPrompt) throw new Error("Grok image and video prompts are required");
+  if (sourceImageDataUrl && !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(sourceImageDataUrl)) {
+    throw new Error("Grok source image payload is invalid");
+  }
+  const tabId = await ensureGrokGenerationTab();
+  const statsig = await waitForFreshGrokStatsig(tabId);
+  const result = await chrome.tabs.sendMessage(tabId, {
+    type: "blueviral.grok.generate",
+    jobId,
+    imagePrompt,
+    videoPrompt,
+    sourceImageDataUrl,
+    aspect: "9:16",
+    durationSeconds: 10,
+    resolution: "720p",
+    statsig,
+  });
+  if (!result?.ok) throw new Error(result?.error || "Grok generation failed");
+  return result;
 }
 
 function requireProvider(value) {
@@ -229,6 +345,7 @@ const GOOGLE_SSO_COOKIES = new Set([
   "__Secure-1PSIDTS", "__Secure-3PSIDTS",
 ]);
 const GROK_SESSION_COOKIES = new Set(["sso", "sso-rw"]);
+const TIKTOK_SESSION_COOKIES = new Set(["sessionid", "sessionid_ss", "sid_tt"]);
 
 function capturedCookie(cookie) {
   return {
@@ -263,6 +380,13 @@ async function grokSessionCookies() {
     .map(capturedCookie);
 }
 
+async function tiktokSessionCookies() {
+  const rows = await chrome.cookies.getAll({ domain: "tiktok.com" });
+  return rows
+    .filter((cookie) => TIKTOK_SESSION_COOKIES.has(cookie.name) && cookie.value)
+    .map(capturedCookie);
+}
+
 function strongestLoginState(states) {
   if (states.includes("signed_in")) return "signed_in";
   if (states.includes("signed_out")) return "signed_out";
@@ -286,6 +410,18 @@ async function providerStatus(provider) {
   if (provider === PROVIDER.GROK) {
     try {
       const signedIn = (await grokSessionCookies()).length > 0;
+      return {
+        tabOpen: tabs.length > 0,
+        loginState: signedIn ? "signed_in" : "signed_out",
+        source: "cookies",
+      };
+    } catch {
+      // DOM status remains a compatibility fallback if the cookie API is unavailable.
+    }
+  }
+  if (provider === PROVIDER.TIKTOK) {
+    try {
+      const signedIn = (await tiktokSessionCookies()).length > 0;
       return {
         tabOpen: tabs.length > 0,
         loginState: signedIn ? "signed_in" : "signed_out",
@@ -372,6 +508,146 @@ async function ensureProviderTab(provider, { active }) {
     loginState: status.loginState,
     url: typeof tab.url === "string" ? tab.url : "",
   };
+}
+
+async function ensureTikTokUploadTab() {
+  const tabs = await queryProviderTabs(PROVIDER.TIKTOK);
+  let tab = tabs
+    .filter((candidate) => Number.isInteger(candidate.id) && /\/tiktokstudio\/upload/i.test(candidate.url || ""))
+    .sort((left, right) => Number(right.lastAccessed || 0) - Number(left.lastAccessed || 0))[0];
+  if (tab) {
+    tab = await chrome.tabs.update(tab.id, { active: true });
+  } else {
+    tab = await chrome.tabs.create({ url: PROVIDERS[PROVIDER.TIKTOK].url, active: true });
+  }
+  if (!Number.isInteger(tab?.id)) throw new Error("TikTok upload tab could not be opened");
+  await waitForTabComplete(tab.id, 30_000);
+  return tab.id;
+}
+
+function readTikTokAccountInPage() {
+  function normalize(user) {
+    if (!user || typeof user !== "object") return null;
+    const uniqueId = String(user.uniqueId || user.unique_id || "").replace(/^@/, "").trim();
+    if (!uniqueId) return null;
+    return {
+      uniqueId,
+      nickname: String(user.nickname || user.nickName || uniqueId).trim(),
+      avatar: String(user.avatarMedium || user.avatarLarger || user.avatarThumb || "").trim(),
+    };
+  }
+  const candidates = [];
+  try {
+    const node = document.getElementById("__UNIVERSAL_DATA_FOR_REHYDRATION__");
+    const parsed = node?.textContent ? JSON.parse(node.textContent) : null;
+    const scope = parsed?.["__DEFAULT_SCOPE__"] || {};
+    const contextUser = scope?.["webapp.app-context"]?.user;
+    candidates.push(normalize(contextUser));
+    for (const [key, block] of Object.entries(scope)) {
+      if (!/user|account|profile/i.test(key) || !block || typeof block !== "object") continue;
+      candidates.push(normalize(block.user), normalize(block.userInfo?.user), normalize(block));
+    }
+  } catch {}
+  try {
+    candidates.push(normalize(globalThis.SIGI_STATE?.AppContext?.user));
+    for (const user of Object.values(globalThis.SIGI_STATE?.UserModule?.users || {})) {
+      candidates.push(normalize(user));
+    }
+  } catch {}
+  const profileLink = document.querySelector('a[data-e2e="nav-profile"][href^="/@"], [data-e2e="nav-profile"] a[href^="/@"]')
+    || [...document.querySelectorAll('a[href^="/@"]')].find((link) => {
+      const label = String(link.getAttribute("aria-label") || link.textContent || "").trim();
+      return /^(profile|โปรไฟล์)$/i.test(label);
+    });
+  const handle = /^\/@([\w.-]+)/.exec(profileLink?.getAttribute("href") || "")?.[1] || "";
+  if (handle) {
+    const image = profileLink.querySelector("img");
+    candidates.push({
+      uniqueId: handle,
+      nickname: String(profileLink.getAttribute("aria-label") || handle).trim(),
+      avatar: String(image?.currentSrc || image?.src || "").trim(),
+    });
+  }
+  return candidates.find((account) => account?.uniqueId) || null;
+}
+
+async function scanTikTokProfile(data = {}) {
+  const interactive = data.interactive !== false;
+  let tabs = (await queryProviderTabs(PROVIDER.TIKTOK))
+    .filter((tab) => Number.isInteger(tab.id))
+    .sort((left, right) => Number(right.lastAccessed || 0) - Number(left.lastAccessed || 0));
+  let tab = tabs[0] || null;
+  if (!tab && interactive) {
+    tab = await chrome.tabs.create({ url: "https://www.tiktok.com/", active: true });
+    if (Number.isInteger(tab?.id)) tab = await waitForTabComplete(tab.id, 30_000);
+  }
+  const status = await providerStatus(PROVIDER.TIKTOK);
+  const profile = await extensionProfile();
+  let account = null;
+  if (Number.isInteger(tab?.id) && status.loginState === "signed_in") {
+    try {
+      const result = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: "MAIN",
+        func: readTikTokAccountInPage,
+      });
+      account = result?.[0]?.result || null;
+    } catch {
+      // The install/profile identity is still returned so the UI can surface the connected profile.
+    }
+  }
+  return {
+    installId: profile.installId,
+    profileLabel: profile.profileLabel,
+    loginState: status.loginState,
+    connected: bus.connected,
+    scannedAt: new Date().toISOString(),
+    uniqueId: String(account?.uniqueId || ""),
+    nickname: String(account?.nickname || account?.uniqueId || profile.profileLabel),
+    avatar: String(account?.avatar || ""),
+  };
+}
+
+async function sendTikTokPublisherMessage(tabId, message) {
+  try {
+    return await chrome.tabs.sendMessage(tabId, message);
+  } catch {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["src/content/tiktok-publisher.js"],
+    });
+    return chrome.tabs.sendMessage(tabId, message);
+  }
+}
+
+async function publishTikTokWeb(data = {}) {
+  const provider = await providerStatus(PROVIDER.TIKTOK);
+  if (provider.loginState !== "signed_in") {
+    throw new Error("TikTok is not signed in on this Chrome profile");
+  }
+  const mediaUrl = String(data.mediaUrl || "");
+  if (!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/media\/[A-Za-z0-9_.%-]+$/i.test(mediaUrl)) {
+    throw new Error("TikTok media URL is not an approved local Bridge asset");
+  }
+  const finalize = String(data.finalize || "prepare");
+  if (!["prepare", "post", "schedule"].includes(finalize)) throw new Error("TikTok finalize mode is not allowed");
+  const tabId = await ensureTikTokUploadTab();
+  const result = await sendTikTokPublisherMessage(tabId, {
+    type: "blueviral.tiktok.publish",
+    mediaUrl,
+    caption: String(data.caption || ""),
+    hashtags: Array.isArray(data.hashtags) ? data.hashtags : [],
+    finalize,
+    scheduleAt: String(data.scheduleAt || ""),
+    settings: {
+      aiLabel: Boolean(data.settings?.aiLabel),
+      disclose: Boolean(data.settings?.disclose),
+      yourBrand: Boolean(data.settings?.yourBrand),
+      brandedContent: Boolean(data.settings?.brandedContent),
+    },
+  });
+  if (!result?.ok) throw new Error(result?.error || "TikTok upload could not be completed");
+  return result;
 }
 
 // Character generation never automates Flow's UI. This shared tab exists only

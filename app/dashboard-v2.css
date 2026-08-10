@@ -1,26 +1,16 @@
 .bv2-dashboard{padding-left:20px;padding-right:20px}
 
-.bv2-page-head{display:grid;grid-template-columns:minmax(240px,1fr) auto auto;align-items:center;gap:18px;margin-bottom:16px;padding:0 5px}
+.bv2-page-head{display:grid;grid-template-columns:minmax(240px,1fr) auto;align-items:center;gap:18px;margin-bottom:10px;padding:0 5px}
 .bv2-title{display:flex;flex-direction:column}
 .bv2-title h1{font-size:32px;margin:0 0 6px;letter-spacing:-.6px;font-weight:600;color:#fff}
 .bv2-title p{margin:0;color:#a8b5c3;font-size:15px}
 
 .bv2-create-btn{justify-self:center;min-width:240px;box-shadow:0 8px 24px rgba(8,112,255,.28)}
-.bv2-topbar-actions{display:flex;align-items:center;gap:10px;justify-self:end}
-.bv2-icon-btn{position:relative;width:40px;height:40px;border:1px solid #33495d;border-radius:8px;background:#071727;color:#b8c3cf;display:grid;place-items:center;cursor:pointer}
-.bv2-icon-btn svg{width:18px}
-.bv2-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:10px;background:#0870ff;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center}
-.bv2-profile-btn{height:40px;border:1px solid #33495d;border-radius:8px;background:#071727;color:#dce4ec;display:flex;align-items:center;gap:10px;padding:0 12px 0 6px;cursor:pointer}
-.bv2-profile-btn>span:first-child{width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,#0870ff,#0752d6);display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff}
-.bv2-profile-btn>span:last-child{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
-.bv2-profile-btn strong{font-size:11px;font-weight:600}
-.bv2-profile-btn small{font-size:9px;color:#8fa0ae}
-
 .bv2-body-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
 .bv2-main-column{min-width:0}
-.bv2-right-rail{display:flex;flex-direction:column;gap:12px;min-width:0}
+.bv2-right-rail{display:flex;flex-direction:column;gap:10px;min-width:0}
 
-.bv2-status-overview{padding:12px 14px}
+.bv2-status-overview{padding:10px 14px}
 .bv2-status-overview .bv2-side-head h2{display:flex;align-items:center;gap:8px}
 .bv2-status-overview .bv2-side-head h2 svg{width:17px;height:17px;color:#4eb5ff}
 .bv2-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -36,7 +26,7 @@
 .bv2-stat-card.green{border-color:#185c41}.bv2-stat-card.green>svg{color:#a6ef4a}
 
 .bv2-queue-panel{padding:12px 14px;border:1px solid #2b3d4f;border-radius:8px;background:linear-gradient(135deg,rgba(5,24,42,.92),rgba(4,20,35,.88));box-shadow:0 4px 12px rgba(0,0,0,.15)}
-.bv2-queue-head{display:flex;align-items:center;justify-content:space-between;height:40px;margin-bottom:10px}
+.bv2-queue-head{display:flex;align-items:center;justify-content:space-between;height:36px;margin-bottom:6px}
 .bv2-queue-head h2{font-size:18px;margin:0;font-weight:600;color:#fff}
 .bv2-queue-actions{display:flex;gap:10px}
 .bv2-queue-actions button{height:33px;padding:0 13px;border-radius:7px;border:1px solid #3c536b;display:flex;align-items:center;justify-content:center;gap:8px;background:#071829;font-size:12px;font-weight:500;cursor:pointer;transition:all .2s ease}
@@ -132,13 +122,13 @@
 .bv2-queue-foot b{display:flex;align-items:center;gap:6px;color:#4db5ff;font-weight:600}
 .bv2-empty-row{min-height:70px;display:grid;place-items:center;color:#718293;font-size:11px;background:rgba(5,20,35,.3)}
 
-.bv2-side-head{height:40px;display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.bv2-side-head{height:34px;display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .bv2-side-head h2{font-size:18px;margin:0;font-weight:600;color:#fff}
 .bv2-side-head a,.bv2-side-head button{font-size:11px;color:#35abff;font-weight:500;transition:color .2s ease;display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;cursor:pointer;font-family:inherit}
 .bv2-side-head a:hover,.bv2-side-head button:hover{color:#52c0ff}
 .bv2-side-head a svg,.bv2-side-head button svg{width:14px}
 
-.bv2-drafts,.bv2-results{padding:12px 14px}
+.bv2-drafts,.bv2-results{padding:10px 14px}
 .bv2-draft-list{border:1px solid #294153;border-radius:7px;overflow:hidden;background:rgba(4,20,35,.3)}
 .bv2-draft-list article{padding:10px 12px;display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;align-items:center;gap:8px 10px;border-bottom:1px solid #273d50;transition:background .15s ease}
 .bv2-draft-list article:hover{background:rgba(10,30,50,.4)}
@@ -175,7 +165,7 @@
 
 @media(max-width:1450px){
   .bv2-dashboard{padding-left:18px;padding-right:18px}
-  .bv2-page-head{grid-template-columns:minmax(230px,1fr) auto auto}
+  .bv2-page-head{grid-template-columns:minmax(230px,1fr) auto}
   .bv2-body-layout{grid-template-columns:minmax(0,1fr) 290px}
   .bv2-queue-columns,.bv2-queue-row{grid-template-columns:34px minmax(140px,1fr) 84px minmax(160px,1fr) minmax(96px,.8fr) 96px 32px;gap:6px}
 }

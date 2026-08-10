@@ -9,13 +9,13 @@ test("defines the Blue Viral Dashboard shell", async () => {
   ]);
   assert.match(layout, /title:\s*"Blue Viral — Unit 1"/);
   assert.match(dashboard, /Dashboard/);
-  assert.match(dashboard, /Queue Story/);
-  assert.match(dashboard, /Draft Projects/);
+  assert.match(dashboard, /bv2-queue-panel/);
+  assert.match(dashboard, /DraftsModal/);
   assert.match(dashboard, /Auto Play/);
   assert.match(dashboard, /ผลลัพธ์ล่าสุด/);
 });
 
-test("Dashboard Run is wired only to the direct backend Flow runner", async () => {
+test("Dashboard Run is wired to direct Flow and Extension-backed Grok runners", async () => {
   const [dashboard, css, layout, queueRoute, bridge, characterFlow, protocol] = await Promise.all([
     readFile(new URL("../app/dashboard-client.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/dashboard-v2.css", import.meta.url), "utf8"),
@@ -38,13 +38,15 @@ test("Dashboard Run is wired only to the direct backend Flow runner", async () =
   assert.match(dashboard, /draggable/);
   assert.match(dashboard, /method:\s*"PATCH"/);
   assert.match(dashboard, /method:\s*"DELETE"/);
-  assert.match(css, /\.bv2-status-panel/);
-  assert.match(css, /\.bv2-status-grid/);
+  assert.match(css, /\.bv2-status-overview/);
+  assert.match(css, /\.bv2-stats-grid/);
   assert.match(css, /\.bv2-popover/);
   assert.match(queueRoute, /export async function PATCH/);
   assert.match(queueRoute, /export async function DELETE/);
   assert.match(bridge, /\/api\/runner\/(?:start|stop)/);
   assert.match(bridge, /generateFlowMedia/);
+  assert.match(bridge, /grokSessionCredentials/);
+  assert.match(protocol, /GENERATE_GROK/);
   assert.doesNotMatch(bridge, /runDirectFlowProject/);
   assert.doesNotMatch(protocol, /FLOW_ENSURE_PROJECT|FLOW_GENERATE_IMAGE|FLOW_GENERATE_VIDEO/);
   assert.match(bridge, /\/api\/character\/generate/);
@@ -112,14 +114,18 @@ test("keeps the Characters editor and direct Generate result wired into Create P
 });
 
 test("shows one live Extension status source at the bottom of every Sidebar", async () => {
-  const [ui, statusView, statusStore, dashboard, css] = await Promise.all([
+  const [ui, statusView, statusStore, dashboard, css, sidebarCss] = await Promise.all([
     readFile(new URL("../app/ui.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/extension-sidebar-status.tsx", import.meta.url), "utf8"),
     readFile(new URL("../lib/client/extension-status.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/dashboard-client.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/sidebar-flow-status.css", import.meta.url), "utf8"),
   ]);
   assert.match(ui, /<ExtensionSidebarStatus \/>/);
+  assert.match(ui, /<img className=\{`grok-logo/);
+  assert.match(ui, /src="\/assets\/grok-logo\.png"/);
+  assert.doesNotMatch(ui, /import Image from "next\/image"/);
   assert.match(statusView, /Extension Connected/);
   assert.match(statusView, /Extension Offline/);
   assert.match(statusView, /Checking Extension/);
@@ -131,7 +137,7 @@ test("shows one live Extension status source at the bottom of every Sidebar", as
   assert.match(statusStore, /clearInterval\(timer\)/);
   assert.match(dashboard, /useExtensionBridgeStatus\(\)/);
   assert.doesNotMatch(dashboard, /bridgeApi<\{ connected: boolean; runners\?: Runner\[\] \}>\("\/api\/extension\/status"\)/);
-  assert.match(css, /\.sidebar-extension-status\{[^}]*margin-top:auto/);
+  assert.match(sidebarCss, /\.sidebar-status-stack\{[^}]*margin-top:auto/);
   assert.match(css, /@media\(max-height:780px\)/);
   assert.match(css, /\.sidebar-extension-copy strong,.sidebar-extension-copy small\{[^}]*text-overflow:ellipsis/);
 });

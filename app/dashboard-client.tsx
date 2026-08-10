@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Activity, ArrowDown, ArrowRight, ArrowUp, Bell, Check, CirclePause,
-  Clapperboard, FilePenLine, FileText, GripVertical, HelpCircle,
+  Activity, ArrowDown, ArrowRight, ArrowUp, Check, CirclePause,
+  Clapperboard, FilePenLine, FileText, GripVertical,
   List, LoaderCircle, MoreVertical, Play, Plus, RefreshCcw,
   Settings2, Shuffle, Sparkles, TimerReset, Trash2,
 } from "lucide-react";
@@ -351,14 +351,14 @@ export default function DashboardClient() {
   const runNext = async () => {
     if (!extensionConnected) throw new Error("Extension is not connected to Local Bridge");
     const preflightResponse = await localBridgeFetch("/api/runner/preflight", { method: "POST" });
-    const preflight = await preflightResponse.json() as { ok?: boolean; data?: { ready?: boolean }; error?: string };
+    const preflight = await preflightResponse.json() as { ok?: boolean; data?: { ready?: boolean; video?: { grokImageProvider?: "google-flow" | "grok" } }; error?: string };
     if (!preflightResponse.ok || preflight.ok !== true || preflight.data?.ready !== true) {
       throw new Error(preflight.error || "Flow account/Extension preflight failed");
     }
     const { queueItem } = await api<{ queueItem: QueueItem }>("/api/queue/run", { method: "POST" });
     try {
       const response = await localBridgeFetch("/api/runner/start", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ queueItemId: queueItem.id }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ queueItemId: queueItem.id, provider: queueItem.provider, grokImageProvider: preflight.data?.video?.grokImageProvider }),
       });
       const payload = await response.json() as { ok?: boolean; error?: string };
       if (!response.ok || payload.ok !== true) throw new Error(payload.error || "Local Bridge could not start the queue runner");
@@ -401,11 +401,6 @@ export default function DashboardClient() {
           <p>ภาพรวมการทำงานและสถานะโปรเจกต์</p>
         </div>
         <Link className="primary big bv2-create-btn" href="/create-project"><Plus />สร้าง Project ใหม่</Link>
-        <div className="bv2-topbar-actions">
-          <button type="button" className="bv2-icon-btn" aria-label="การแจ้งเตือน"><Bell /><span className="bv2-badge">3</span></button>
-          <button type="button" className="bv2-icon-btn" aria-label="ช่วยเหลือ"><HelpCircle /></button>
-          <button type="button" className="bv2-profile-btn" aria-label="โปรไฟล์ผู้ใช้"><span>BV</span><span><strong>Blue Viral Team</strong><small>Owner</small></span></button>
-        </div>
       </header>
 
       {error && <div className="api-notice error"><strong>ดำเนินการไม่สำเร็จ</strong><span>{error}</span><button onClick={() => setError("")}>ปิด</button></div>}

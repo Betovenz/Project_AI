@@ -21,6 +21,9 @@ export const ACTION = Object.freeze({
   MINT_CAPTCHA: "mintCaptcha",
   REFRESH_CAPTCHA: "refreshCaptcha",
   CONNECT_PROVIDER: "connectProvider",
+  GENERATE_GROK: "generateGrok",
+  SCAN_TIKTOK_PROFILE: "scanTikTokProfile",
+  PUBLISH_TIKTOK: "publishTikTok",
 });
 
 export const REQUIRED_FLOW_CAPABILITIES = Object.freeze([
@@ -31,6 +34,9 @@ export const REQUIRED_FLOW_CAPABILITIES = Object.freeze([
   ACTION.MINT_CAPTCHA,
   ACTION.REFRESH_CAPTCHA,
   ACTION.CONNECT_PROVIDER,
+  ACTION.GENERATE_GROK,
+  ACTION.SCAN_TIKTOK_PROFILE,
+  ACTION.PUBLISH_TIKTOK,
 ]);
 
 export const PROVIDER = Object.freeze({

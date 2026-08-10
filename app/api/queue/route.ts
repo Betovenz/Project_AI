@@ -19,12 +19,13 @@ export async function POST(request: Request) {
   try {
     const payload = await readJsonObject(request);
     const projectId = requireNonEmpty(payload.projectId, "projectId");
-    if (payload.provider !== undefined && payload.provider !== "google-flow") {
-      throw new DataError(400, "PROVIDER_OUT_OF_SCOPE", "Main generation Queue currently supports google-flow only");
+    const provider = payload.provider === "grok" ? "grok" : "google-flow";
+    if (payload.provider !== undefined && !["google-flow", "grok"].includes(String(payload.provider))) {
+      throw new DataError(400, "PROVIDER_OUT_OF_SCOPE", "Generation Queue supports google-flow or grok");
     }
     const queueItem = await enqueueProject(
       projectId,
-      "google-flow",
+      provider,
     );
     return apiSuccess({ queueItem }, 201);
   } catch (error) {

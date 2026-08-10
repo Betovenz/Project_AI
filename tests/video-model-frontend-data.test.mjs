@@ -34,14 +34,14 @@ test("switching models derives scene and total durations from the selected model
   );
 });
 
-test("Create Project is Flow-only, defaults new work, and labels Grok as unavailable", async () => {
+test("Create Project defaults to Flow and exposes Grok Imagine 10s mode", async () => {
   const source = await read("app/create-project/create-project-client.tsx");
   assert.match(source, /videoModel: NEW_PROJECT_VIDEO_MODEL/);
   assert.match(source, /value="abra_r2v_10s">Abra R2V 10s/);
   assert.match(source, /value="veo_3_1_i2v_lite">Veo 3\.1 I2V Lite 8s/);
-  assert.match(source, /className="provider-unavailable" disabled/);
-  assert.match(source, /ยังไม่เปิดใช้งาน · Coming later/);
-  assert.doesNotMatch(source, /onClick=\{\(\) => update\("provider", "grok"\)\}/);
+  assert.match(source, /Grok Imagine · Image → Video · 10s/);
+  assert.match(source, /onClick=\{\(\) => update\("provider", "grok"\)\}/);
+  assert.match(source, /<GrokLogo \/>Grok/);
   assert.match(source, /const totalSeconds = effectiveSceneCount \* sceneDurationSec/);
 });
 
@@ -69,15 +69,15 @@ test("project and draft persistence retain model selection and safely migrate th
   assert.match(keyMigration, /UPDATE `results`[\s\S]*metadata_json/);
 });
 
-test("Flow-only queue snapshot freezes model and duration settings", async () => {
+test("queue snapshot freezes Flow or Grok model and duration settings", async () => {
   const [queue, serialization, dashboard, dashboardSummary] = await Promise.all([
     read("lib/data/queue.ts"),
     read("lib/data/serialization.ts"),
     read("app/dashboard-client.tsx"),
     read("lib/data/dashboard-video-summary.mjs"),
   ]);
-  assert.match(queue, /QUEUE_PROVIDERS = \["google-flow"\]/);
-  assert.doesNotMatch(queue, /QUEUE_PROVIDERS = \[[^\]]*"grok"/);
+  assert.match(queue, /QUEUE_PROVIDERS = \["google-flow", "grok"\]/);
+  assert.match(queue, /grok_imagine_10s/);
   assert.match(queue, /schemaVersion: 6/);
   assert.match(queue, /project: \{ \.\.\.project, \.\.\.snapshotSettings, sceneCount, cinematicMood, customMood \}/);
   assert.match(serialization, /snapshot: \{ \.\.\.snapshot, videoModel: settings\.videoModel, sceneDurationSec: settings\.sceneDurationSec, project \}/);
@@ -85,4 +85,5 @@ test("Flow-only queue snapshot freezes model and duration settings", async () =>
   assert.match(dashboardSummary, /snapshot\.videoModel/);
   assert.match(dashboardSummary, /Veo 3\.1 I2V Lite 8s · Legacy/);
   assert.match(dashboardSummary, /totalDurationSec/);
+  assert.match(dashboardSummary, /Grok Imagine · Image → Video 10s/);
 });

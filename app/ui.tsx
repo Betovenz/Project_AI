@@ -58,9 +58,15 @@ export function GoogleGIcon({ className = "" }: { className?: string }) {
   </svg>;
 }
 
+export function GrokLogo({ className = "" }: { className?: string }) {
+  // This runtime serves public assets directly but does not provide Next's image optimizer route.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className={`grok-logo ${className}`} src="/assets/grok-logo.png" width={28} height={28} alt="" aria-hidden="true" />;
+}
+
 export function ProviderBadge({ provider, large = false }: { provider: string; large?: boolean }) {
   const flow = provider === "Flow" || provider === "Google Flow";
-  return <span className={`provider ${flow ? "flow" : "grok"} ${large ? "large" : ""}`}>{flow ? <><GoogleGIcon />{large || provider === "Google Flow" ? "Google Flow" : "Flow"}</> : <><b className="grok-mark">◯</b>Grok</>}</span>;
+  return <span className={`provider ${flow ? "flow" : "grok"} ${large ? "large" : ""}`}>{flow ? <><GoogleGIcon />{large || provider === "Google Flow" ? "Google Flow" : "Flow"}</> : <><GrokLogo />Grok</>}</span>;
 }
 
 export function CharacterPortrait({ id, className = "" }: { id: number; className?: string }) {

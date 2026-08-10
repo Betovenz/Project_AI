@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAi/hdN6cV+8evsDpNEw00vVA71DBSNMQO4o4DJqgcG9n/4rX3cZtbhaa1W/LTU4PuB0MtaHSIZ7lB2ixll4G+qeFcV2l6TqBX1nu7w0Ltgdy7aaOF+1fco2Dp3FjbwMCCxRKSLzo8FsX0AIluPkaAstNm85Wg32fFUBPxVDMwP/PYGoDZd184bE10d5UqvDivsTltl8ACAINGJjEY1ncLy7QEpFwnzaO+z6FveqDUDW0ErYLlqq9IE8+dc4AgBgniNMFpAU4yxG7x3WPJ9hn+QD5gc7W3siW++Zfqn/8d2/1IDCZE8I9aqxJveDUSAJ9/QbVYNdGu3WDwNlTWP/cvfQIDAQAB",
   "name": "Blue Viral Pipeline Bridge",
-  "version": "0.10.0",
+  "version": "0.14.0",
   "description": "A least-privilege localhost pipeline bridge for Blue Viral.",
   "action": {
     "default_title": "Blue Viral Pipeline Bridge",
@@ -17,7 +17,8 @@
     "cookies",
     "scripting",
     "storage",
-    "tabs"
+    "tabs",
+    "webRequest"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
@@ -25,9 +26,25 @@
     "https://labs.google/*",
     "https://*.google.com/*",
     "https://grok.com/*",
+    "https://*.grok.com/*",
     "https://*.tiktok.com/*"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://grok.com/*"
+      ],
+      "js": ["src/content/grok-api.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://grok.com/*"
+      ],
+      "js": ["src/content/grok-generator.js"],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://labs.google/*",
@@ -35,6 +52,13 @@
         "https://*.tiktok.com/*"
       ],
       "js": ["src/content/provider-status.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.tiktok.com/*"
+      ],
+      "js": ["src/content/tiktok-publisher.js"],
       "run_at": "document_idle"
     }
   ]

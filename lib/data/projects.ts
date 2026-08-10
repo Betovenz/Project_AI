@@ -52,6 +52,7 @@ export interface CreateProjectInput {
   storyType?: string;
   tone?: string;
   provider?: "google-flow" | "grok";
+  grokImageProvider?: "google-flow" | "grok";
   sceneCount?: number;
   sceneInputs?: string[];
   cinematicMood?: string;
@@ -152,6 +153,7 @@ export async function createProject(input: CreateProjectInput) {
     storyType: input.storyType?.trim() || "ภารกิจในหนึ่งวัน",
     tone: input.tone?.trim() || "สมจริง เข้มข้น และให้กำลังใจ",
     provider,
+    grokImageProvider: input.grokImageProvider === "grok" ? "grok" : "google-flow",
     sceneCount,
     sceneInputs,
     cinematicMood,
@@ -289,7 +291,7 @@ export async function updateProject(id: string, input: UpdateProjectInput) {
 
 export async function updateProjectSetup(
   projectId: string,
-  input: Partial<Pick<CreateProjectInput, "gender" | "storyType" | "tone" | "provider" | "sceneCount" | "sceneInputs" | "cinematicMood" | "customMood" | "videoModel" | "durationSeconds" | "sceneDurationSec">>,
+  input: Partial<Pick<CreateProjectInput, "gender" | "storyType" | "tone" | "provider" | "grokImageProvider" | "sceneCount" | "sceneInputs" | "cinematicMood" | "customMood" | "videoModel" | "durationSeconds" | "sceneDurationSec">>,
 ) {
   const d1 = getD1();
   const draft = await d1
@@ -304,6 +306,7 @@ export async function updateProjectSetup(
   if (input.storyType !== undefined) current.storyType = requireNonEmpty(input.storyType, "storyType");
   if (input.tone !== undefined) current.tone = requireNonEmpty(input.tone, "tone");
   if (input.provider !== undefined) current.provider = input.provider === "grok" ? "grok" : "google-flow";
+  if (input.grokImageProvider !== undefined) current.grokImageProvider = input.grokImageProvider === "grok" ? "grok" : "google-flow";
   const provider = current.provider === "grok" ? "grok" : "google-flow";
   const resolvedVideo = provider === "google-flow"
     ? resolveProjectVideoConfig({

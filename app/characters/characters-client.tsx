@@ -2,7 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  CheckCircle2, ImagePlus, LoaderCircle, Mars, Pencil, Search, Shuffle, Upload, UserPlus, UsersRound, Venus, X,
+  CheckCircle2, ImagePlus, LoaderCircle, MoreVertical, Pencil, Search, Shuffle, Trash2, Upload, UserPlus, UsersRound, X,
 } from "lucide-react";
 import {
   CharacterGenerationError,
@@ -10,7 +10,7 @@ import {
   generateCharacterImage,
 } from "@/lib/client/character-generation";
 import { defaultCharacterAppearancePrompt, randomCharacterAppearancePrompt } from "@/lib/data/character-prompt-randomizer.mjs";
-import { AppShell, CharacterPortrait, ProviderBadge, StatCard } from "../ui";
+import { AppShell, CharacterPortrait, ProviderBadge } from "../ui";
 import { ConfirmDeleteModal } from "../shared-modals";
 
 type Provider = "google-flow" | "grok";
@@ -98,8 +98,13 @@ export default function CharactersClient() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Character | null>(null);
   const [deleteError, setDeleteError] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState("");
   const [generationReference, setGenerationReference] = useState<string | null>(null);
   const [generationState, setGenerationState] = useState<"idle" | "generating" | "success" | "error">("idle");
   const [generationError, setGenerationError] = useState("");
@@ -259,6 +264,40 @@ export default function CharactersClient() {
     }
   }
 
+  function toggleSelect(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  const allSelected = visible.length > 0 && selectedIds.size === visible.length;
+  const someSelected = selectedIds.size > 0 && !allSelected;
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(visible.map((character) => character.id)));
+  }
+
+  async function confirmBulkDelete() {
+    if (bulkDeleting || selectedIds.size === 0) return;
+    const ids = [...selectedIds];
+    setBulkDeleting(true); setBulkDeleteError("");
+    try {
+      for (const id of ids) {
+        await api(`/api/characters/${id}`, { method: "DELETE" });
+        if (editingId === id) closeForm();
+      }
+      setMessage(`Delete ${ids.length} รายการแล้ว`);
+      setSelectedIds(new Set());
+      setBulkDeleteOpen(false);
+      await load();
+    } catch (reason) {
+      setBulkDeleteError(reason instanceof Error ? reason.message : "Delete Character ไม่สำเร็จ");
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
   async function pickImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -350,22 +389,36 @@ export default function CharactersClient() {
   }
 
   return <AppShell active="characters"><div className="page characters-real-page">
-    <header className="page-head characters-head">
+    <header className="page-head characters-head cc-header-stats">
       <div><h1>Characters</h1><p>ตัวละครที่บันทึกไว้จะเรียกใช้ซ้ำใน Create Project ได้</p></div>
-      <button type="button" className="primary big" onClick={openNewCharacter}><UserPlus />เพิ่มตัวละคร</button>
+      <div className="cc-header-right">
+        {visible.length > 0 && <label className="cc-select-all">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            ref={(node) => { if (node) node.indeterminate = someSelected; }}
+            onChange={toggleSelectAll}
+            aria-label="เลือกทั้งหมด"
+          />
+          <span>เลือกทั้งหมด</span>
+        </label>}
+        {selectedIds.size > 0 && <div className="cc-selection-bar">
+          <span>{selectedIds.size} รายการที่เลือก</span>
+          <button type="button" className="outline-btn compact" onClick={() => setSelectedIds(new Set())}>ยกเลิก</button>
+          <button type="button" className="danger filled compact" onClick={() => setBulkDeleteOpen(true)}><Trash2 />ลบที่เลือก</button>
+        </div>}
+        <div className="cc-stat"><strong>{characters.length}</strong><small>ทั้งหมด</small></div>
+        <div className="cc-stat cc-stat-male"><strong>{maleCount}</strong><small>ชาย</small></div>
+        <div className="cc-stat cc-stat-female"><strong>{femaleCount}</strong><small>หญิง</small></div>
+        <button type="button" className="primary big" onClick={openNewCharacter}><UserPlus />เพิ่มตัวละคร</button>
+      </div>
     </header>
 
     {error && <div className="api-notice error"><strong>ดำเนินการไม่สำเร็จ</strong><span>{error}</span><button onClick={() => setError("")}>ปิด</button></div>}
     {message && <div className="api-notice"><strong>สำเร็จ</strong><span>{message}</span><button onClick={() => setMessage("")}>ปิด</button></div>}
 
-    <div className="characters-real-layout">
+    <div className="characters-real-layout cfd-layout">
       <div className="characters-real-content">
-        <section className="stats-grid three">
-          <StatCard tone="cyan" icon={<UsersRound />} label="ตัวละครทั้งหมด" value={String(characters.length)} />
-          <StatCard tone="cyan" icon={<Mars />} label="ชาย" value={String(maleCount)} />
-          <StatCard tone="pink" icon={<Venus />} label="หญิง" value={String(femaleCount)} />
-        </section>
-
         <section className="characters-toolbar panel">
           <label className="characters-search"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหาชื่อตัวละครหรืออาชีพ..." /></label>
           <select value={genderFilter} onChange={(event) => setGenderFilter(event.target.value as "all" | Gender)}>
@@ -381,141 +434,158 @@ export default function CharactersClient() {
           <UsersRound /><h2>{characters.length ? "ไม่พบตัวละครที่ค้นหา" : "ยังไม่มีตัวละครที่บันทึกไว้"}</h2>
           <p>{characters.length ? "ลองเปลี่ยนคำค้นหาหรือตัวกรอง" : "เพิ่มตัวละครแรกเพื่อเรียกใช้ซ้ำในโปรเจกต์ถัดไป"}</p>
           {!characters.length && <button type="button" className="primary" onClick={openNewCharacter}><UserPlus />เพิ่มตัวละคร</button>}
-        </section> : <section className="character-grid real-character-grid">{visible.map((character, index) =>
-          <article className="character-card panel real-character-card" key={character.id}>
-            <div className="character-card-main">
+        </section> : <section className="character-grid real-character-grid cc-poster-grid">{visible.map((character, index) =>
+          <article className={`character-card panel real-character-card cc-poster ${selectedIds.has(character.id) ? "cc-selected" : ""}`} key={character.id}>
+            <div className="cc-poster-media">
               {character.referenceAssetUrl
                 // User-selected local reference images intentionally bypass image optimization.
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img className="real-character-image" src={character.referenceAssetUrl} alt={character.name} />
                 : <CharacterPortrait id={(index % 6) + 1} />}
-              <div className="character-info">
-                <h3>{character.name}</h3><p>{character.career}</p>
-                <span className={`mini-tag ${character.gender === "female" ? "pink" : "blue"}`}>{character.gender === "female" ? "หญิง" : "ชาย"}</span>
-                <p>♪ &nbsp;{character.voice}</p>
-                {character.generateWithAi
-                  ? <ProviderBadge provider={character.provider === "grok" ? "Grok" : "Google Flow"} />
-                  : <span className="external-image-badge"><ImagePlus />รูปจากภายนอก</span>}
-                <small>แก้ไขล่าสุด {new Date(character.updatedAt).toLocaleDateString("th-TH")}</small>
-              </div>
             </div>
-            <div className="real-character-actions">
-              <button className="primary" onClick={() => { window.location.href = `/create-project?characterId=${character.id}`; }}>ใช้ในโปรเจกต์</button>
-              <button className="outline-btn" onClick={() => edit(character)}><Pencil />แก้ไข</button>
-              <button className="delete-text" disabled={busy === `delete-${character.id}`} onClick={() => remove(character)}>Delete</button>
+            <label className="cc-select" onClick={(event) => event.stopPropagation()}>
+              <input type="checkbox" checked={selectedIds.has(character.id)} onChange={() => toggleSelect(character.id)} aria-label={`เลือก ${character.name}`} />
+            </label>
+            <button type="button" className="cc-menu-btn" aria-label={`ตัวเลือกเพิ่มเติมสำหรับ ${character.name}`} onClick={() => setMenuOpenId(menuOpenId === character.id ? null : character.id)}><MoreVertical /></button>
+            {menuOpenId === character.id && <>
+              <div className="cc-menu-scrim" onClick={() => setMenuOpenId(null)} />
+              <div className="cc-menu">
+                <button type="button" onClick={() => { setMenuOpenId(null); edit(character); }}><Pencil />แก้ไข</button>
+                <button type="button" className="danger" disabled={busy === `delete-${character.id}`} onClick={() => { setMenuOpenId(null); remove(character); }}><Trash2 />Delete</button>
+              </div>
+            </>}
+            <div className="cc-poster-overlay">
+              <h3>{character.name}</h3><p>{character.career}</p>
+              <div className="cc-poster-tags">
+                <span className={`cc-chip ${character.gender === "female" ? "pink" : "blue"}`}>{character.gender === "female" ? "หญิง" : "ชาย"}</span>
+                {character.generateWithAi
+                  ? <span className="cc-chip">{character.provider === "grok" ? "Grok" : "Google Flow"}</span>
+                  : <span className="cc-chip">รูปจากภายนอก</span>}
+              </div>
+              <button type="button" className="cc-primary-btn" onClick={() => { window.location.href = `/create-project?characterId=${character.id}`; }}>ใช้ในโปรเจกต์</button>
             </div>
           </article>)}</section>}
         <div className="characters-count">แสดง {visible.length} จาก {characters.length} รายการ</div>
       </div>
 
-      <aside className={`character-form panel real-character-form ${formOpen ? "form-open" : "form-closed"}`} ref={formRef}>
-        {!formOpen ? <div className="character-form-launcher">
-          <UserPlus /><h2>เพิ่มตัวละคร</h2><p>กดปุ่มเพื่อเปิดฟอร์มและเริ่มกรอกข้อมูล</p>
-          <button type="button" className="primary" onClick={openNewCharacter}><UserPlus />เปิดฟอร์มเพิ่มตัวละคร</button>
-        </div> : <>
-        <div className="real-form-title"><div><h2>{editingId ? "แก้ไขตัวละคร" : "เพิ่มตัวละคร"}</h2><p>{editingId ? "แก้ข้อมูลแล้วกดบันทึก" : "ข้อมูลจะถูกบันทึกไว้ใช้ครั้งถัดไป"}</p></div>{editingId && <button aria-label="ยกเลิกการแก้ไข" onClick={closeForm}><X /></button>}</div>
-        <form onSubmit={(event) => void save(event)}>
-          <label>ชื่อตัวละคร</label><input ref={nameInputRef} value={form.name} onChange={(event) => update("name", event.target.value)} placeholder="เช่น พี่ภพ" />
-          <label>อาชีพ</label><input value={form.career} onChange={(event) => updateNewCharacterIdentity({ career: event.target.value })} placeholder="เช่น นักดับเพลิง" />
-          <label>เพศ</label><div className="segmented">
-            <button type="button" className={form.gender === "male" ? "selected" : ""} onClick={() => updateNewCharacterIdentity({ gender: "male", voice: "เสียงชาย 01" })}>ชาย</button>
-            <button type="button" className={form.gender === "female" ? "selected pink-select" : ""} onClick={() => updateNewCharacterIdentity({ gender: "female", voice: "เสียงหญิง 01" })}>หญิง</button>
-          </div>
-          <label>เสียง <small>(กรองตามเพศ)</small></label><select value={form.voice} onChange={(event) => update("voice", event.target.value)}>
-            {voicesFor(form.gender).map((voice) => <option key={voice}>{voice}</option>)}
-          </select>
-          <div className="ai-character-toggle">
-            <div><strong>สร้างตัวละครด้วย AI</strong><small>{form.generateWithAi ? "เลือก Provider ที่จะใช้สร้างรูปตัวละคร" : "บันทึกข้อมูลตัวละครโดยไม่สร้างรูปด้วย AI"}</small></div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={form.generateWithAi}
-              aria-label="สร้างตัวละครด้วย AI"
-              className={form.generateWithAi ? "on" : ""}
-              onClick={() => {
-                if (form.generateWithAi) {
-                  generationRequestIdRef.current += 1;
-                  generationControllerRef.current?.abort();
-                  setGenerationState("idle");
-                  setGenerationError("");
-                  setGenerationRetryable(true);
-                }
-                update("generateWithAi", !form.generateWithAi);
-              }}
-            ><i /></button>
-          </div>
-          {form.generateWithAi ? <div className="provider-choice provider-buttons ai-provider-choice" role="radiogroup" aria-label="เลือก Provider สำหรับสร้างตัวละคร">
-            <button type="button" role="radio" aria-checked={form.provider === "google-flow"} className={form.provider === "google-flow" ? "active-provider" : ""} onClick={() => update("provider", "google-flow")}><ProviderBadge provider="Google Flow" large /></button>
-            <button type="button" role="radio" aria-checked={form.provider === "grok"} className={form.provider === "grok" ? "active-provider grok-active" : ""} onClick={() => update("provider", "grok")}><ProviderBadge provider="Grok" large /></button>
-          </div> : <div className="external-image-note"><ImagePlus /><span><strong>ปิดการสร้างรูปด้วย AI</strong><small>แนบรูปอ้างอิงด้านล่างได้ถ้าต้องการ ระบบจะไม่สร้าง Character image ด้วย Flow หรือ Grok</small></span></div>}
-          {form.generateWithAi && <><label>แนบรูป Ref ให้ AI <small>(ไม่บังคับ · ภาพผลลัพธ์ 3:4)</small></label>
-            <label className={`ai-reference-upload ${generationReference ? "has-image" : ""}`}>
-              {generationReference
-                // Temporary AI reference preview intentionally bypasses image optimization.
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={generationReference} alt="รูป Ref สำหรับ AI" />
-                : <><Upload /><span><strong>แนบรูป Ref</strong><small>ช่วยกำหนดใบหน้า เสื้อผ้า หรือสไตล์</small></span></>}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void pickGenerationReference(event)} />
-              {generationReference && <b>เปลี่ยน Ref</b>}
-            </label>
-            {generationReference && <button type="button" className="remove-image" onClick={() => setGenerationReference(null)}><X />นำ Ref ออก</button>}
-          </>}
-          <div className="character-prompt-heading">
-            <label htmlFor="character-appearance-prompt">Prompt / คำอธิบายตัวละคร</label>
-            <button
-              type="button"
-              className="randomize-character-prompt"
-              onClick={() => update("prompt", randomCharacterAppearancePrompt({
-                gender: form.gender,
-                career: form.career,
-              }))}
-            >
-              <Shuffle />สุ่มลักษณะตัวละคร
-            </button>
-          </div>
-          <p id="character-prompt-helper" className="character-prompt-helper">ค่าเริ่มต้นเป็นผู้ใหญ่ชาวไทยร่วมสมัย · แก้สัญชาติเองได้ · สุ่มตามเพศที่เลือกและแทนที่ Prompt ปัจจุบัน · ไม่สร้างภาพหรือ Job</p>
-          <textarea id="character-appearance-prompt" aria-describedby="character-prompt-helper" value={form.prompt} onChange={(event) => update("prompt", event.target.value)} placeholder="ผู้ใหญ่ชาวไทยร่วมสมัย รูปลักษณ์ บุคลิก และเสื้อผ้าที่เหมาะกับอาชีพ..." />
-          {form.generateWithAi && <>
-            <button
-              type="button"
-              className="generate-character-button"
-              disabled={generationState === "generating" || generateInvalid}
-              aria-describedby="generate-character-status"
-              onClick={() => void generateCharacter()}
-            >
-              {generationState === "generating"
-                ? <><LoaderCircle className="spin" />กำลังสร้างตัวละคร...</>
-                : <><ImagePlus />{generationState === "error" && generationRetryable ? "ลอง Generate ใหม่" : "Generate Character"}</>}
-            </button>
-            <div
-              id="generate-character-status"
-              className={`generate-character-status ${generationState}`}
-              role={generationState === "error" ? "alert" : "status"}
-              aria-live="polite"
-            >
-              {generationState === "idle" && <span>{form.provider === "grok"
-                ? "Grok ยังไม่รองรับ Generate Character ในขั้นตอนนี้ กรุณาเลือก Google Flow"
-                : "กด Generate แล้วรอรับภาพ 3:4 ในหน้านี้ ไม่ส่งเข้า Dashboard"}</span>}
-              {generationState === "generating" && <><LoaderCircle className="spin" /><span>กำลังส่ง Prompt{generationReference ? " พร้อมรูป Ref" : ""} และรอผลลัพธ์จาก {form.provider === "google-flow" ? "Google Flow" : "Grok"}</span></>}
-              {generationState === "success" && <><CheckCircle2 /><span>สร้างภาพสำเร็จ ตรวจสอบ Result ด้านล่าง แล้วกดบันทึกด้วยตนเองเมื่อต้องการ</span></>}
-              {generationState === "error" && <><X /><span>{generationError}</span></>}
+      {formOpen && <div className="cfd-scrim" onClick={closeForm} />}
+      <aside className={`character-form panel real-character-form cfd-drawer ${formOpen ? "form-open cfd-open" : "form-closed"}`} ref={formRef}>
+        {formOpen && <>
+        <div className="real-form-title cfd-head"><div><h2>{editingId ? "แก้ไขตัวละคร" : "เพิ่มตัวละคร"}</h2><p>{editingId ? "แก้ข้อมูลแล้วกดบันทึก" : "ข้อมูลจะถูกบันทึกไว้ใช้ครั้งถัดไป"}</p></div><button aria-label="ปิดฟอร์ม" onClick={closeForm}><X /></button></div>
+        <form onSubmit={(event) => void save(event)} className="cfd-form">
+        <div className="cfd-body">
+          <div className="cfd-2col">
+            <div className="cfd-col">
+              <div className="cfd-row2">
+                <div className="cfd-field"><label>ชื่อตัวละคร</label><input ref={nameInputRef} value={form.name} onChange={(event) => update("name", event.target.value)} placeholder="เช่น พี่ภพ" /></div>
+                <div className="cfd-field"><label>อาชีพ</label><input value={form.career} onChange={(event) => updateNewCharacterIdentity({ career: event.target.value })} placeholder="เช่น นักดับเพลิง" /></div>
+              </div>
+              <div className="cfd-row2">
+                <div className="cfd-field"><label>เพศ</label><div className="segmented">
+                  <button type="button" className={form.gender === "male" ? "selected" : ""} onClick={() => updateNewCharacterIdentity({ gender: "male", voice: "เสียงชาย 01" })}>ชาย</button>
+                  <button type="button" className={form.gender === "female" ? "selected pink-select" : ""} onClick={() => updateNewCharacterIdentity({ gender: "female", voice: "เสียงหญิง 01" })}>หญิง</button>
+                </div></div>
+                <div className="cfd-field"><label>เสียง <small>(กรองตามเพศ)</small></label><select value={form.voice} onChange={(event) => update("voice", event.target.value)}>
+                  {voicesFor(form.gender).map((voice) => <option key={voice}>{voice}</option>)}
+                </select></div>
+              </div>
+              <div className="ai-character-toggle">
+                <div><strong>สร้างตัวละครด้วย AI</strong><small>{form.generateWithAi ? "เลือก Provider ที่จะใช้สร้างรูปตัวละคร" : "บันทึกข้อมูลตัวละครโดยไม่สร้างรูปด้วย AI"}</small></div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={form.generateWithAi}
+                  aria-label="สร้างตัวละครด้วย AI"
+                  className={form.generateWithAi ? "on" : ""}
+                  onClick={() => {
+                    if (form.generateWithAi) {
+                      generationRequestIdRef.current += 1;
+                      generationControllerRef.current?.abort();
+                      setGenerationState("idle");
+                      setGenerationError("");
+                      setGenerationRetryable(true);
+                    }
+                    update("generateWithAi", !form.generateWithAi);
+                  }}
+                ><i /></button>
+              </div>
+              {form.generateWithAi ? <div className="provider-choice provider-buttons ai-provider-choice" role="radiogroup" aria-label="เลือก Provider สำหรับสร้างตัวละคร">
+                <button type="button" role="radio" aria-checked={form.provider === "google-flow"} className={form.provider === "google-flow" ? "active-provider" : ""} onClick={() => update("provider", "google-flow")}><ProviderBadge provider="Google Flow" large /></button>
+                <button type="button" role="radio" aria-checked={form.provider === "grok"} className={form.provider === "grok" ? "active-provider grok-active" : ""} onClick={() => update("provider", "grok")}><ProviderBadge provider="Grok" large /></button>
+              </div> : <div className="external-image-note"><ImagePlus /><span><strong>ปิดการสร้างรูปด้วย AI</strong><small>แนบรูปอ้างอิงด้านล่างได้ถ้าต้องการ ระบบจะไม่สร้าง Character image ด้วย Flow หรือ Grok</small></span></div>}
+              {form.generateWithAi && <><label>แนบรูป Ref ให้ AI <small>(ไม่บังคับ · ภาพผลลัพธ์ 3:4)</small></label>
+                <label className={`ai-reference-upload ${generationReference ? "has-image" : ""}`}>
+                  {generationReference
+                    // Temporary AI reference preview intentionally bypasses image optimization.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={generationReference} alt="รูป Ref สำหรับ AI" />
+                    : <><Upload /><span><strong>แนบรูป Ref</strong><small>ช่วยกำหนดใบหน้า เสื้อผ้า หรือสไตล์</small></span></>}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void pickGenerationReference(event)} />
+                  {generationReference && <b>เปลี่ยน Ref</b>}
+                </label>
+                {generationReference && <button type="button" className="remove-image" onClick={() => setGenerationReference(null)}><X />นำ Ref ออก</button>}
+              </>}
+              <div className="character-prompt-heading">
+                <label htmlFor="character-appearance-prompt">Prompt / คำอธิบายตัวละคร</label>
+                <button
+                  type="button"
+                  className="randomize-character-prompt"
+                  onClick={() => update("prompt", randomCharacterAppearancePrompt({
+                    gender: form.gender,
+                    career: form.career,
+                  }))}
+                >
+                  <Shuffle />สุ่มลักษณะตัวละคร
+                </button>
+              </div>
+              <p id="character-prompt-helper" className="character-prompt-helper">ค่าเริ่มต้นเป็นผู้ใหญ่ชาวไทยร่วมสมัย · แก้สัญชาติเองได้ · สุ่มตามเพศที่เลือกและแทนที่ Prompt ปัจจุบัน · ไม่สร้างภาพหรือ Job</p>
+              <textarea id="character-appearance-prompt" aria-describedby="character-prompt-helper" value={form.prompt} onChange={(event) => update("prompt", event.target.value)} placeholder="ผู้ใหญ่ชาวไทยร่วมสมัย รูปลักษณ์ บุคลิก และเสื้อผ้าที่เหมาะกับอาชีพ..." />
             </div>
-          </>}
-          <label>รูปตัวละคร / ผลลัพธ์ <small>{form.generateWithAi ? "(พื้นที่ Preview 3:4)" : "(แนบได้ตามต้องการ)"}</small></label>
-          <label className={`real-upload ${form.referenceAssetUrl ? "has-image" : ""}`}>
-            {form.referenceAssetUrl
-              // Local reference preview intentionally bypasses image optimization.
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={form.referenceAssetUrl} alt="ตัวอย่างรูปอ้างอิง" />
-              : <><ImagePlus /><strong>เลือกไฟล์รูปภาพ</strong><small>ระบบจะย่อรูปก่อนบันทึก</small></>}
-            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void pickImage(event)} />
-            {form.referenceAssetUrl && <span><Upload />เปลี่ยนรูป</span>}
-          </label>
-          {form.referenceAssetUrl && <button type="button" className="remove-image" onClick={() => setForm((current) => ({ ...current, referenceAssetUrl: null, mediaId: null }))}><X />นำรูปออก</button>}
-          <div className="form-buttons">
-            <button type="button" className="outline-btn" onClick={closeForm}>ยกเลิก</button>
-            <button className="primary" disabled={Boolean(busy) || !form.name.trim() || !form.career.trim()}>{busy === "save" ? "กำลังบันทึก..." : editingId ? "บันทึกการแก้ไข" : "บันทึกตัวละคร"}</button>
+            <div className="cfd-col">
+              {form.generateWithAi && <>
+                <button
+                  type="button"
+                  className="generate-character-button"
+                  disabled={generationState === "generating" || generateInvalid}
+                  aria-describedby="generate-character-status"
+                  onClick={() => void generateCharacter()}
+                >
+                  {generationState === "generating"
+                    ? <><LoaderCircle className="spin" />กำลังสร้างตัวละคร...</>
+                    : <><ImagePlus />{generationState === "error" && generationRetryable ? "ลอง Generate ใหม่" : "Generate Character"}</>}
+                </button>
+                <div
+                  id="generate-character-status"
+                  className={`generate-character-status ${generationState}`}
+                  role={generationState === "error" ? "alert" : "status"}
+                  aria-live="polite"
+                >
+                  {generationState === "idle" && <span>{form.provider === "grok"
+                    ? "Grok ยังไม่รองรับ Generate Character ในขั้นตอนนี้ กรุณาเลือก Google Flow"
+                    : "กด Generate แล้วรอรับภาพ 3:4 ในหน้านี้ ไม่ส่งเข้า Dashboard"}</span>}
+                  {generationState === "generating" && <><LoaderCircle className="spin" /><span>กำลังส่ง Prompt{generationReference ? " พร้อมรูป Ref" : ""} และรอผลลัพธ์จาก {form.provider === "google-flow" ? "Google Flow" : "Grok"}</span></>}
+                  {generationState === "success" && <><CheckCircle2 /><span>สร้างภาพสำเร็จ ตรวจสอบ Result ด้านล่าง แล้วกดบันทึกด้วยตนเองเมื่อต้องการ</span></>}
+                  {generationState === "error" && <><X /><span>{generationError}</span></>}
+                </div>
+              </>}
+              <label>รูปตัวละคร / ผลลัพธ์ <small>{form.generateWithAi ? "(พื้นที่ Preview 3:4)" : "(แนบได้ตามต้องการ)"}</small></label>
+              <label className={`real-upload ${form.referenceAssetUrl ? "has-image" : ""}`}>
+                {form.referenceAssetUrl
+                  // Local reference preview intentionally bypasses image optimization.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={form.referenceAssetUrl} alt="ตัวอย่างรูปอ้างอิง" />
+                  : <><ImagePlus /><strong>เลือกไฟล์รูปภาพ</strong><small>ระบบจะย่อรูปก่อนบันทึก</small></>}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void pickImage(event)} />
+                {form.referenceAssetUrl && <span><Upload />เปลี่ยนรูป</span>}
+              </label>
+              {form.referenceAssetUrl && <button type="button" className="remove-image" onClick={() => setForm((current) => ({ ...current, referenceAssetUrl: null, mediaId: null }))}><X />นำรูปออก</button>}
+            </div>
           </div>
+        </div>
+        <div className="cfd-foot form-buttons">
+          <button type="button" className="outline-btn" onClick={closeForm}>ยกเลิก</button>
+          <button className="primary" disabled={Boolean(busy) || !form.name.trim() || !form.career.trim()}>{busy === "save" ? "กำลังบันทึก..." : editingId ? "บันทึกการแก้ไข" : "บันทึกตัวละคร"}</button>
+        </div>
         </form>
         </>}
       </aside>
@@ -529,6 +599,16 @@ export default function CharactersClient() {
       error={deleteError}
       onCancel={() => { if (!busy) { setDeleteCandidate(null); setDeleteError(""); } }}
       onConfirm={() => void confirmRemove()}
+    />
+    <ConfirmDeleteModal
+      open={bulkDeleteOpen}
+      title="ลบตัวละครที่เลือก"
+      itemName={`${selectedIds.size} รายการที่เลือก`}
+      description="การลบนี้ถาวรและไม่สามารถกู้คืนได้ ข้อมูลตัวละครทั้งหมดจะถูกลบออกจากระบบ"
+      pending={bulkDeleting}
+      error={bulkDeleteError}
+      onCancel={() => { if (!bulkDeleting) { setBulkDeleteOpen(false); setBulkDeleteError(""); } }}
+      onConfirm={() => void confirmBulkDelete()}
     />
   </div></AppShell>;
 }

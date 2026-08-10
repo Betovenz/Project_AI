@@ -48,6 +48,7 @@ export async function POST(request: Request) {
         typeof payload.storyType === "string" ? payload.storyType : undefined,
       tone: typeof payload.tone === "string" ? payload.tone : undefined,
       provider: payload.provider === "grok" ? "grok" : "google-flow",
+      grokImageProvider: payload.grokImageProvider === "grok" ? "grok" : "google-flow",
       videoModel: payload.videoModel as "abra_r2v_10s" | "abra_t2v_10s" | "veo_3_1_i2v_lite" | undefined,
       sceneDurationSec: payload.sceneDurationSec === 10 ? 10 : payload.sceneDurationSec === 8 ? 8 : payload.sceneDurationSec === null ? null : undefined,
       sceneCount:

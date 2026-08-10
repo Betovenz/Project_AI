@@ -51,3 +51,11 @@ Bridge ฟังเฉพาะ loopback `127.0.0.1` และเลือกพ
 - `GET /api/results` — อ่านผลลัพธ์เดิมที่มีอยู่สำหรับหน้า Results
 
 ยังไม่มี API สำหรับ Run, Stop, Retry, prepare Storyboard หรือสร้างวิดีโอจาก Queue.
+
+## TikTok Web post
+
+หน้า `/tiktok-web` เลือก Final จาก Results หรืออัปโหลดวิดีโอเข้า Local Bridge แล้วจัด Queue สำหรับ TikTok Studio ได้ ค่าเริ่มต้นคือ `prepare` ซึ่งแนบคลิปและกรอก caption/hashtags แต่ไม่กด Post การเผยแพร่ทันทีและการตั้งเวลาต้องเลือกโหมดเอง กด Run Queue และยืนยันอีกครั้งในหน้าเว็บ
+
+ระบบสแกนบัญชี TikTok จาก Extension แต่ละ Chrome profile และล็อก `installId` พร้อม public account identity ลงในทุก Queue job แบบ fail-closed มีการค้นหา/รีเฟรช/ลบ account cache, สร้าง caption/hashtags จาก Result metadata, Live Log และตัวเลือก AI-generated content / Content disclosure / Your brand / Branded content ตะกร้าสินค้าถูกปิดถาวรและไม่มีเส้นทางส่ง product data ไป Bridge หรือ Extension
+
+หลังอัปเดตโค้ดส่วนนี้ ให้ restart Bridge และ Reload extension แบบ unpacked เพื่อใช้ Extension `0.14.0` ก่อนเริ่มงาน TikTok Web หรือ Grok Mode.

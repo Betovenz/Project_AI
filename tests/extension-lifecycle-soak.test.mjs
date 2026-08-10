@@ -11,7 +11,7 @@ const projectRoot = path.resolve(import.meta.dirname, "..");
 const runtimeRoot = await mkdtemp(path.join(os.tmpdir(), "blue-viral-lifecycle-soak-"));
 const port = 18787;
 const installId = "install-lifecycle-soak";
-const capabilities = ["ping", "status", "ensureFlowTab", "harvestLabs", "mintCaptcha", "refreshCaptcha", "connectProvider"];
+const capabilities = ["ping", "status", "ensureFlowTab", "harvestLabs", "mintCaptcha", "refreshCaptcha", "connectProvider", "generateGrok", "scanTikTokProfile", "publishTikTok"];
 let child;
 let client;
 const clients = new Set();
@@ -34,7 +34,7 @@ function connectExtension({ disconnectOnFirstCommand = false } = {}) {
         v: 4,
         type: "ext.hello",
         jobId: null,
-        data: { installId, profileLabel: "Chrome Soak", extensionRole: "main", version: "0.10.0", protocolVersion: 4, capabilities },
+        data: { installId, profileLabel: "Chrome Soak", extensionRole: "main", version: "0.14.0", protocolVersion: 4, capabilities },
       }));
       resolve(socket);
     });

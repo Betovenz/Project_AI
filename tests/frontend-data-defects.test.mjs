@@ -84,13 +84,14 @@ test("Results API selects final gallery rows and client renders only the returne
   assert.doesNotMatch(client, /sceneId\s*!==\s*null/);
 });
 
-test("operational navigation has real route shells without posting side effects", async () => {
-  const [ui, operations, css, devices, web, adb, history, settings] = await Promise.all([
+test("operational navigation keeps placeholder routes inert and TikTok Web requires an explicit confirmed run", async () => {
+  const [ui, operations, css, devices, web, webClient, adb, history, settings] = await Promise.all([
     source("../app/ui.tsx"),
     source("../app/operations-page.tsx"),
     source("../app/operations.css"),
     source("../app/device-manager/page.tsx"),
     source("../app/tiktok-web/page.tsx"),
+    source("../app/tiktok-web/tiktok-web-client.tsx"),
     source("../app/tiktok-adb/page.tsx"),
     source("../app/history/page.tsx"),
     source("../app/settings/page.tsx"),
@@ -105,8 +106,25 @@ test("operational navigation has real route shells without posting side effects"
   assert.match(devices, /OperationsPage/);
   assert.match(history, /ไม่สร้างรายการสำเร็จจำลอง/);
   assert.match(settings, /ไม่มีการบันทึกค่าจำลอง/);
-  for (const page of [web, adb]) {
-    assert.match(page, /จะไม่โพสต์ TikTok จริง/);
-    assert.doesNotMatch(page, /fetch\(|method:\s*["']POST["']/);
-  }
+  assert.match(web, /TikTokWebClient/);
+  assert.match(webClient, /window\.confirm\(prompt\)/);
+  assert.match(webClient, /useState<PublishMode>\("prepare"\)/);
+  assert.match(webClient, /localBridgeFetch\("\/api\/tiktok\/post-web\/publish"/);
+  assert.match(webClient, /finalize:\s*job\.finalize/);
+  assert.match(webClient, /\/api\/tiktok\/accounts/);
+  assert.match(webClient, /account:\s*selectedAccount \? \{ \.\.\.selectedAccount \} : null/);
+  assert.match(webClient, /pending\.some\(\(job\) => !job\.account\?\.installId\) && !selectedReady/);
+  assert.match(webClient, /const runnable = pending\.map/);
+  assert.doesNotMatch(webClient, /disabled=\{!selectedReady\}[^>]*><ListPlus/);
+  assert.match(webClient, /basketDisabled:\s*true/);
+  assert.match(webClient, /ให้ AI คิดให้/);
+  assert.match(webClient, /Open Logs/);
+  assert.match(webClient, /AI-generated content/);
+  assert.match(webClient, /Branded content/);
+  assert.match(webClient, /onClick=\{\(\) => addResult\(result, Date\.now\(\)\)\}/);
+  assert.match(webClient, /enqueueClips\(uploaded, queuedAt\)/);
+  assert.doesNotMatch(webClient, /เลือก Final ด้านบน หรืออัปโหลดไฟล์วิดีโอ/);
+  assert.doesNotMatch(webClient, /function addToQueue/);
+  assert.match(adb, /จะไม่โพสต์ TikTok จริง/);
+  assert.doesNotMatch(adb, /fetch\(|method:\s*["']POST["']/);
 });

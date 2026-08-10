@@ -433,7 +433,9 @@ export async function mergeSceneVideos(clips, jobId, mediaDir, mediaBaseUrl, opt
   if (!Array.isArray(clips) || clips.length < 2 || clips.some((clip) => !clip?.localFile || !fs.existsSync(clip.localFile))) {
     throw new Error("All generated scene clips are required before merge");
   }
-  const config = resolveVideoConfig({ videoModel: options.videoModel, durationSeconds: options.sceneDurationSeconds });
+  const config = options.videoModel === "grok_imagine_10s"
+    ? { videoModel: "grok_imagine_10s", durationSeconds: 10 }
+    : resolveVideoConfig({ videoModel: options.videoModel, durationSeconds: options.sceneDurationSeconds });
   if (!fs.existsSync(MEDIA_CORE_JS) || !fs.existsSync(MEDIA_CORE_WASM)) throw new Error("AutoGT Pro media-core reference is unavailable");
   const core = await loadMediaCore();
   const workDir = `/blueviral-${Date.now()}-${Math.random().toString(16).slice(2)}`;

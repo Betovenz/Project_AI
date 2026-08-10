@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 
 export const EXTENSION_PROTOCOL_VERSION = 4;
-export const EXPECTED_EXTENSION_VERSION = "0.10.0";
+export const EXPECTED_EXTENSION_VERSION = "0.14.0";
 export const REQUIRED_FLOW_CAPABILITIES = Object.freeze([
-  "ping", "status", "ensureFlowTab", "harvestLabs", "mintCaptcha", "refreshCaptcha", "connectProvider",
+  "ping", "status", "ensureFlowTab", "harvestLabs", "mintCaptcha", "refreshCaptcha", "connectProvider", "generateGrok", "scanTikTokProfile", "publishTikTok",
 ]);
 
 const PROFILE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;

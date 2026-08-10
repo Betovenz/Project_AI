@@ -82,7 +82,7 @@ Example Flow-tab command:
 
 ```json
 {
-  "v": 3,
+  "v": 4,
   "type": "ext.command",
   "jobId": "job-2026-0002",
   "data": {
@@ -92,7 +92,7 @@ Example Flow-tab command:
 }
 ```
 
-The advertised capability set is exactly `ping,status,ensureFlowTab,harvestLabs,mintCaptcha,refreshCaptcha`. Missing, unexpected, duplicate, or malformed capabilities fail preflight before a queue claim. Popup-only provider navigation remains an internal Extension message and is not a WebSocket capability. Account connect/reconnect uses `harvestLabs` to return the current Chrome-profile Labs/Google session to the local backend account store. Each image and video request uses `mintCaptcha` with a fresh `IMAGE_GENERATION` or `VIDEO_GENERATION` action. The extension never creates a Flow project, uploads an image, types a prompt, selects a mode, clicks Generate, or scrapes a result. Arbitrary URLs and arbitrary script execution are not supported.
+The advertised capability set is exactly `ping,status,ensureFlowTab,harvestLabs,mintCaptcha,refreshCaptcha,connectProvider,scanTikTokProfile,publishTikTok`. Missing, unexpected, duplicate, or malformed capabilities fail preflight before a queue claim. Popup-only provider navigation remains an internal Extension message and is not a WebSocket capability. Account connect/reconnect uses `harvestLabs` to return the current Chrome-profile Labs/Google session to the local backend account store. Each image and video request uses `mintCaptcha` with a fresh `IMAGE_GENERATION` or `VIDEO_GENERATION` action. Flow generation remains API-driven; the Extension does not automate the Flow UI. `scanTikTokProfile` returns the public account handle/display identity for the Extension's own Chrome profile. `publishTikTok` is constrained to media served by the active localhost Bridge, the exact selected `installId`, baskets disabled, and `prepare`, `post`, or `schedule` finalization modes.
 
 Provider status has this shape:
 
@@ -103,11 +103,11 @@ Provider status has this shape:
 }
 ```
 
-`loginState` is limited to `signed_in`, `signed_out`, or `unknown`. It is inferred from page UI markers. The extension does not read account identifiers, credential fields, cookies, access tokens, or request headers.
+`loginState` is limited to `signed_in`, `signed_out`, or `unknown`. TikTok login state is inferred from the presence of session cookies without returning their values. Account scans may read the public handle, nickname, and avatar already rendered in TikTok; credential fields, cookie values, access tokens, and request headers are never returned to the app.
 
 ## Permission and security boundaries
 
-The manifest uses only `alarms`, `cookies`, `storage`, and `tabs`, plus narrow host access for localhost, Google Flow, Grok, and TikTok. The cookie permission is used solely to correlate the currently authenticated Flow profile with the localhost Bridge; it is never logged or sent to the frontend. It has no `downloads`, `webRequest`, `nativeMessaging`, or broad all-sites permission.
+The manifest uses `alarms`, `cookies`, `scripting`, `storage`, `tabs`, and `webRequest`, plus narrow host access for localhost, Google Flow, Grok, and TikTok. `webRequest` is limited to observing Grok's own signed generation header in the logged-in tab; secrets are never logged or sent to the frontend. It has no `downloads`, `nativeMessaging`, or broad all-sites permission.
 
 This extension contains no token/header sniffer, `x-statsig-id` interception, cookie harvesting, generation-response interception, credential logging, or native host launcher.
 

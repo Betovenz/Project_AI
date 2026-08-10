@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppShell, ProviderBadge } from "../ui";
+import { AppShell, GoogleGIcon, GrokLogo } from "../ui";
 import { ConfirmDeleteModal } from "../shared-modals";
-import { Bell, Check, Copy, GripVertical, HelpCircle, Info, Minus, Pencil, Plus, Save, Send, Trash2, UserRound } from "lucide-react";
+import { Check, Copy, GripVertical, Info, Minus, Pencil, Plus, Save, Send, Trash2, UserRound, X } from "lucide-react";
 import { LEGACY_VIDEO_MODEL, NEW_PROJECT_VIDEO_MODEL, normalizeVideoModelKey, VIDEO_MODEL_DURATIONS } from "@/lib/pipeline/video-models.js";
 import { buildCentralPromptPreview, CINEMATIC_MOODS, normalizeCinematicMood, normalizeSceneCount, resizeSceneInputs } from "@/lib/data/create-project-settings.mjs";
 
 type Provider = "google-flow" | "grok";
+type GrokImageProvider = "google-flow" | "grok";
 type VideoModel = "abra_r2v_10s" | "veo_3_1_i2v_lite";
 type PersistedVideoModel = VideoModel | "abra_t2v_10s";
-type FormState = { title: string; career: string; gender: "male" | "female"; storyType: string; tone: string; provider: Provider; videoModel: VideoModel; sceneInputs: string[]; summary: string; cinematicMood: string; customMood: string };
+type FormState = { title: string; career: string; gender: "male" | "female"; storyType: string; tone: string; provider: Provider; grokImageProvider: GrokImageProvider; videoModel: VideoModel; sceneInputs: string[]; summary: string; cinematicMood: string; customMood: string };
 type LoadedProject = {
   title: string;
   career: string;
@@ -22,7 +23,7 @@ type LoadedProject = {
   customMood?: string | null;
   draft?: { content?: Partial<Omit<FormState, "videoModel">> & { videoModel?: PersistedVideoModel | null } } | null;
   scenes?: Array<{ id: string; narrative?: string }>;
-  characters?: Array<{ id: string; name: string; role: string }>;
+  characters?: Array<{ id: string; name: string; role: string; referenceAssetUrl?: string | null }>;
 };
 type LibraryCharacter = {
   id: string;
@@ -30,8 +31,9 @@ type LibraryCharacter = {
   career: string;
   gender: "male" | "female";
   provider: Provider;
+  referenceAssetUrl?: string | null;
 };
-const initial: FormState = { title: "", career: "", gender: "male", storyType: "ภารกิจในหนึ่งวัน", tone: "สมจริง เข้มข้น และให้กำลังใจ", provider: "google-flow", videoModel: NEW_PROJECT_VIDEO_MODEL, sceneInputs: [""], summary: "", cinematicMood: "ดราม่า", customMood: "" };
+const initial: FormState = { title: "", career: "", gender: "male", storyType: "ภารกิจในหนึ่งวัน", tone: "สมจริง เข้มข้น และให้กำลังใจ", provider: "google-flow", grokImageProvider: "google-flow", videoModel: NEW_PROJECT_VIDEO_MODEL, sceneInputs: [""], summary: "", cinematicMood: "ดราม่า", customMood: "" };
 
 function videoModelLabel(model: VideoModel) {
   return model === "abra_r2v_10s" ? "Abra R2V 10s" : "Veo 3.1 I2V Lite 8s";
@@ -62,7 +64,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export default function CreateProjectClient() {
   const [form, setForm] = useState<FormState>(initial);
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [character, setCharacter] = useState<{ id: string; name: string; role: string } | null>(null);
+  const [character, setCharacter] = useState<{ id: string; name: string; role: string; referenceAssetUrl?: string | null } | null>(null);
   const [libraryCharacterId, setLibraryCharacterId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -78,7 +80,7 @@ export default function CreateProjectClient() {
   const [draggedScene, setDraggedScene] = useState<number | null>(null);
   const [dragOverScene, setDragOverScene] = useState<number | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const sceneDurationSec = VIDEO_MODEL_DURATIONS[form.videoModel];
+  const sceneDurationSec = form.provider === "grok" ? 10 : VIDEO_MODEL_DURATIONS[form.videoModel];
   const effectiveSceneCount = form.sceneInputs.length;
   const totalSeconds = effectiveSceneCount * sceneDurationSec;
   const centralPromptPreview = buildCentralPromptPreview(form.tone, form.cinematicMood, form.customMood);
@@ -104,7 +106,7 @@ export default function CreateProjectClient() {
       setBusy(true);
       request<{ character: LibraryCharacter }>(`/api/characters/${selectedCharacterId}`).then(({ character: selected }) => {
         setLibraryCharacterId(selected.id);
-        setCharacter({ id: selected.id, name: selected.name, role: selected.career });
+        setCharacter({ id: selected.id, name: selected.name, role: selected.career, referenceAssetUrl: selected.referenceAssetUrl });
         setForm((current) => ({
           ...current,
           career: current.career || selected.career,
@@ -126,7 +128,7 @@ export default function CreateProjectClient() {
       const savedVideoModel: VideoModel = normalizedSavedVideoModel === "abra_r2v_10s" || normalizedSavedVideoModel === "veo_3_1_i2v_lite"
         ? normalizedSavedVideoModel
         : LEGACY_VIDEO_MODEL;
-      setForm({ title: project.title, career: project.career, summary: project.summary || "", gender: setup.gender === "female" ? "female" : "male", storyType: setup.storyType || initial.storyType, tone: setup.tone || initial.tone, provider: setup.provider === "grok" ? "grok" : "google-flow", videoModel: savedVideoModel, sceneInputs: resizeSceneInputs(savedSceneInputs, savedSceneCount).sceneInputs, cinematicMood: normalizeCinematicMood(setup.cinematicMood ?? project.cinematicMood), customMood: typeof setup.customMood === "string" ? setup.customMood : typeof project.customMood === "string" ? project.customMood : "" });
+      setForm({ title: project.title, career: project.career, summary: project.summary || "", gender: setup.gender === "female" ? "female" : "male", storyType: setup.storyType || initial.storyType, tone: setup.tone || initial.tone, provider: setup.provider === "grok" ? "grok" : "google-flow", grokImageProvider: setup.grokImageProvider === "grok" ? "grok" : "google-flow", videoModel: savedVideoModel, sceneInputs: resizeSceneInputs(savedSceneInputs, savedSceneCount).sceneInputs, cinematicMood: normalizeCinematicMood(setup.cinematicMood ?? project.cinematicMood), customMood: typeof setup.customMood === "string" ? setup.customMood : typeof project.customMood === "string" ? project.customMood : "" });
       setCharacter(project.characters?.[0] || null);
     }).catch((reason) => setError(reason.message)).finally(() => setBusy(false));
   }, []);
@@ -184,7 +186,7 @@ export default function CreateProjectClient() {
     const payload = {
       ...form,
       videoModel: form.provider === "google-flow" ? form.videoModel : null,
-      sceneDurationSec: form.provider === "google-flow" ? sceneDurationSec : null,
+      sceneDurationSec,
       sceneCount: form.sceneInputs.length,
       characterId: projectId ? undefined : libraryCharacterId || undefined,
     };
@@ -237,6 +239,11 @@ export default function CreateProjectClient() {
     titleInputRef.current?.focus();
   };
 
+  const unselectCharacter = () => {
+    setCharacter(null);
+    setLibraryCharacterId(null);
+  };
+
   return <AppShell active="create"><div className="cp-page">
     <header className="cp-head">
       <div className="cp-head-left">
@@ -244,34 +251,36 @@ export default function CreateProjectClient() {
         <div className="cp-title-row">
           <strong>{form.title || "โปรเจกต์ใหม่"}</strong>
           <button type="button" className="cp-edit-title" aria-label="แก้ไขชื่อ Project" onClick={focusTitleField}><Pencil /></button>
+          <div className="cp-meta-row">
+            <span className="cp-id">Project ID: <code>{projectId || "สร้างเมื่อบันทึก"}</code>
+              {projectId && <button type="button" aria-label="คัดลอก Project ID" onClick={() => void copyProjectId()}>{copied ? <Check /> : <Copy />}</button>}
+            </span>
+            <span className="cp-draft-pill">Draft</span>
+            {busy ? <span className="cp-saving">กำลังบันทึก…</span>
+              : message ? <span className="cp-saved"><Check />{message}</span>
+                : lastSavedAt ? <span className="cp-saved"><Check />{savedAgoLabel(lastSavedAt)}</span> : null}
+          </div>
         </div>
-        <div className="cp-meta-row">
-          <span className="cp-id">Project ID: <code>{projectId || "สร้างเมื่อบันทึก"}</code>
-            {projectId && <button type="button" aria-label="คัดลอก Project ID" onClick={() => void copyProjectId()}>{copied ? <Check /> : <Copy />}</button>}
-          </span>
-          <span className="cp-draft-pill">Draft</span>
-          {busy ? <span className="cp-saving">กำลังบันทึก…</span>
-            : message ? <span className="cp-saved"><Check />{message}</span>
-              : lastSavedAt ? <span className="cp-saved"><Check />{savedAgoLabel(lastSavedAt)}</span> : null}
-        </div>
-      </div>
-      <div className="bv2-topbar-actions">
-        <button type="button" className="bv2-icon-btn" aria-label="การแจ้งเตือน"><Bell /><span className="bv2-badge">3</span></button>
-        <button type="button" className="bv2-icon-btn" aria-label="ช่วยเหลือ"><HelpCircle /></button>
-        <button type="button" className="bv2-profile-btn" aria-label="โปรไฟล์ผู้ใช้"><span>BV</span><span><strong>Blue Viral Team</strong><small>Owner</small></span></button>
       </div>
     </header>
 
     {error && <div className="api-notice error"><strong>ทำรายการไม่สำเร็จ</strong><span>{error}</span><button onClick={() => setError("")}>ปิด</button></div>}
 
-    <div className="cp-layout">
+    <div className="cp-layout cp-layout-3">
       <div className="cp-col">
         <section className="panel cp-card">
           <h2>1. ตัวละครหลัก</h2>
           {character ? (
             <div className="cp-character-ready">
-              <span className="cp-character-avatar"><UserRound /></span>
-              <div>
+              <span className="cp-character-avatar">
+                {character.referenceAssetUrl
+                  // User-selected character portrait; intentionally bypasses image optimization.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={character.referenceAssetUrl} alt={character.name} />
+                  : <UserRound />}
+                <button type="button" className="cp-character-unselect" aria-label="ยกเลิกตัวละครที่เลือก" onClick={unselectCharacter}><X /></button>
+              </span>
+              <div className="cp-character-body">
                 <strong>{character.name}</strong>
                 <span>{character.role || form.career}</span>
                 <small>Character ID: {character.id} · ใช้ตัวเดิมกับทุกฉาก</small>
@@ -279,17 +288,16 @@ export default function CreateProjectClient() {
             </div>
           ) : (
             <div className="cp-character-empty">
-              <span className="cp-character-avatar"><UserRound /></span>
-              <div>
+              <a className="cp-character-avatar cp-character-avatar-link" href="/characters" aria-label="เลือกจาก Characters"><UserRound /><i className="cp-character-plus"><Plus /></i></a>
+              <div className="cp-character-body">
                 <strong>ยังไม่ได้เลือกตัวละคร</strong>
                 <span>ระบบจะสร้างตัวละคร{form.gender === "female" ? "หญิง" : "ชาย"}สำหรับอาชีพ {form.career || "ที่ระบุ"} อัตโนมัติ</span>
               </div>
-              <a className="outline-blue inline-button" href="/characters">เลือกจาก Characters</a>
             </div>
           )}
         </section>
 
-        <section className="panel cp-card">
+        <section className="panel cp-card cp-story-card">
           <h2>2. ข้อมูลเรื่อง</h2>
           <div className="cp-field">
             <label htmlFor="cp-title">ชื่อ Project</label>
@@ -306,6 +314,12 @@ export default function CreateProjectClient() {
               <button type="button" className={form.gender === "female" ? "selected pink-select" : ""} onClick={() => update("gender", "female")}>หญิง</button>
             </div>
           </div>
+        </section>
+      </div>
+
+      <div className="cp-col">
+        <section className="panel cp-card">
+          <h2>อารมณ์ &amp; Prompt กลาง</h2>
           <div className="cp-field">
             <label htmlFor="cinematic-mood">อารมณ์ภาพยนตร์</label>
             <select id="cinematic-mood" value={form.cinematicMood} onChange={(event) => update("cinematicMood", event.target.value)}>
@@ -321,33 +335,42 @@ export default function CreateProjectClient() {
             <textarea id="cp-tone" value={form.tone} onChange={(e) => update("tone", e.target.value)} />
           </div>
           <div className="cp-preview-box"><small>Preview Prompt</small><p>{centralPromptPreview}</p></div>
-        </section>
-      </div>
+          <div className="cp-field">
+            <label htmlFor="cp-story-type">รูปแบบเนื้อเรื่อง</label>
+            <input id="cp-story-type" value={form.storyType} onChange={(e) => update("storyType", e.target.value)} />
+          </div>
 
-      <div className="cp-col">
-        <section className="panel cp-card">
-          <h2>การตั้งค่าวิดีโอ / โปรเจกต์</h2>
-          <div className="cp-field-row">
-            <div className="cp-field">
-              <label htmlFor="cp-story-type">รูปแบบเนื้อเรื่อง</label>
-              <input id="cp-story-type" value={form.storyType} onChange={(e) => update("storyType", e.target.value)} />
-            </div>
-            <div className="cp-field">
-              <label className="cp-label-info" htmlFor="video-model">Video Model <Info aria-hidden="true" size={13} /></label>
-              <select id="video-model" value={form.videoModel} disabled={form.provider !== "google-flow"} onChange={(event) => update("videoModel", event.target.value as VideoModel)}>
-                <option value="abra_r2v_10s">Abra R2V 10s — Reference-to-Video</option>
-                <option value="veo_3_1_i2v_lite">Veo 3.1 I2V Lite 8s — Legacy</option>
-              </select>
-            </div>
+          <div className="cp-field">
+            <label className="cp-label-info" htmlFor="video-model">Video Model <Info aria-hidden="true" size={13} /></label>
+            {form.provider === "grok"
+              ? <select id="video-model" value="grok_imagine_10s" disabled><option value="grok_imagine_10s">Grok Imagine · Image → Video · 10s</option></select>
+              : <select id="video-model" value={form.videoModel} onChange={(event) => update("videoModel", event.target.value as VideoModel)}>
+                  <option value="abra_r2v_10s">Abra R2V 10s — Reference-to-Video</option>
+                  <option value="veo_3_1_i2v_lite">Veo 3.1 I2V Lite 8s — Legacy</option>
+                </select>}
           </div>
 
           <div className="cp-field">
             <label>ระบบหลักสำหรับสร้างวิดีโอ</label>
-            <div className="provider-buttons">
-              <button type="button" className={form.provider === "google-flow" ? "active-provider" : ""} onClick={() => update("provider", "google-flow")}><ProviderBadge provider="Google Flow" large /></button>
-              <button type="button" className="provider-unavailable" disabled aria-disabled="true" title="Grok ยังไม่เปิดใช้งานใน Unit 1"><ProviderBadge provider="Grok" large /><small>ยังไม่เปิดใช้งาน · Coming later</small></button>
+            <div className="cp-provider-seg">
+              <button type="button" className={form.provider === "google-flow" ? "on" : ""} onClick={() => update("provider", "google-flow")}><GoogleGIcon />Google Flow</button>
+              <button type="button" className={form.provider === "grok" ? "on grok-on" : ""} onClick={() => update("provider", "grok")}><GrokLogo />Grok</button>
             </div>
           </div>
+          {form.provider === "grok" && <div className="cp-field cp-grok-image-provider">
+            <label htmlFor="grok-image-provider">แหล่งสร้างภาพเริ่มต้น</label>
+            <select id="grok-image-provider" value={form.grokImageProvider} onChange={(event) => update("grokImageProvider", event.target.value as GrokImageProvider)}>
+              <option value="google-flow">Google Flow — ฟรี</option>
+              <option value="grok">Grok</option>
+            </select>
+            <small className="cp-hint">Google Flow เจนภาพฟรี</small>
+          </div>}
+        </section>
+      </div>
+
+      <div className="cp-col">
+        <section className="panel cp-card cp-scenes">
+          <h2>โครงเรื่อง / ฉาก (Storyboard &amp; Prompt รายฉาก)</h2>
 
           <div className="cp-field">
             <label htmlFor="scene-count">จำนวนฉาก</label>
@@ -357,7 +380,7 @@ export default function CreateProjectClient() {
               <button type="button" aria-label="เพิ่มจำนวนฉาก" disabled={effectiveSceneCount >= 10} onClick={() => changeSceneCount(effectiveSceneCount + 1)}><Plus /></button>
               <button type="button" className="outline-btn compact" disabled={savingDefault} onClick={() => void setDefaultSceneCount()}>{savingDefault ? "กำลังบันทึก…" : "ตั้งเป็นค่าเริ่มต้น"}</button>
             </div>
-            <small className="cp-hint">{preferenceMessage || `รวม ${totalSeconds} วินาทีด้วย ${videoModelLabel(form.videoModel)}`}</small>
+            <small className="cp-hint">{preferenceMessage || `รวม ${totalSeconds} วินาทีด้วย ${form.provider === "grok" ? "Grok Imagine 10s" : videoModelLabel(form.videoModel)}`}</small>
           </div>
 
           <div className="cp-field-row">
@@ -376,10 +399,7 @@ export default function CreateProjectClient() {
             <textarea id="cp-summary" value={form.summary} maxLength={300} onChange={(e) => update("summary", e.target.value)} placeholder="สรุปเรื่องสั้นๆ สำหรับอ้างอิงภายใน" />
             <small className="cp-hint">{form.summary.length} / 300</small>
           </div>
-        </section>
 
-        <section className="panel cp-card cp-scenes">
-          <h2>โครงเรื่อง / ฉาก (Storyboard &amp; Prompt รายฉาก)</h2>
           <div className="cp-scene-list">
             {form.sceneInputs.map((scene, index) => <div
               key={index}

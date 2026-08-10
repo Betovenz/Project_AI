@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AppShell, ProviderBadge } from "../ui";
-import { Play, Trash2 } from "lucide-react";
+import { AppShell } from "../ui";
+import { MoreVertical, Play, Trash2 } from "lucide-react";
 import { resultPresentation } from "@/lib/client/result-status.mjs";
 import { resultVideoModelLabel } from "@/lib/data/result-video-settings.mjs";
 import { ConfirmDeleteModal, StatusToast, VideoModal, VideoPlayButton } from "../shared-modals";
@@ -45,6 +45,11 @@ export default function ResultsClient() {
   const [deleteError, setDeleteError] = useState("");
   const [selectedVideo, setSelectedVideo] = useState<ResultRow | null>(null);
   const [toast, setToast] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -89,25 +94,93 @@ export default function ResultsClient() {
     }
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const allSelected = results.length > 0 && selectedIds.size === results.length;
+  const someSelected = selectedIds.size > 0 && !allSelected;
+  const toggleSelectAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(results.map((item) => item.id)));
+  };
+
+  const confirmBulkDelete = async () => {
+    if (bulkDeleting || selectedIds.size === 0) return;
+    const ids = [...selectedIds];
+    setBulkDeleting(true); setBulkDeleteError("");
+    try {
+      for (const id of ids) {
+        await api(`/api/results?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      }
+      setToast(`ลบวิดีโอ ${ids.length} รายการแล้ว`);
+      setSelectedIds(new Set());
+      setBulkDeleteOpen(false);
+      await load();
+    } catch (reason) {
+      setBulkDeleteError(reason instanceof Error ? reason.message : "ลบผลลัพธ์ไม่สำเร็จ");
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   return <AppShell active="results"><div className="page results-page">
-    <header className="page-head"><div><h1>Results</h1><p>วิดีโอที่ได้รับกลับจาก Google Flow</p></div><div className="total-videos"><Play size={18} /> วิดีโอพร้อมใช้&nbsp; {results.filter((item) => resultPresentation(item).playable).length}</div></header>
+    <header className="page-head">
+      <div><h1>Results</h1><p>วิดีโอที่ได้รับกลับจาก Google Flow</p></div>
+      <div className="rp-header-right">
+        {results.length > 0 && <label className="rp-select-all">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            ref={(node) => { if (node) node.indeterminate = someSelected; }}
+            onChange={toggleSelectAll}
+            aria-label="เลือกทั้งหมด"
+          />
+          <span>เลือกทั้งหมด</span>
+        </label>}
+        {selectedIds.size > 0 && <div className="rp-selection-bar">
+          <span>{selectedIds.size} รายการที่เลือก</span>
+          <button type="button" className="outline-btn compact" onClick={() => setSelectedIds(new Set())}>ยกเลิก</button>
+          <button type="button" className="danger filled compact" onClick={() => setBulkDeleteOpen(true)}><Trash2 />ลบที่เลือก</button>
+        </div>}
+        <div className="total-videos"><Play size={18} /> วิดีโอพร้อมใช้&nbsp; {results.filter((item) => resultPresentation(item).playable).length}</div>
+      </div>
+    </header>
     {error && <div className="api-notice error"><strong>โหลดผลลัพธ์ไม่สำเร็จ</strong><span>{error}</span><button onClick={() => void load()}>ลองใหม่</button></div>}
     <StatusToast message={toast} onClose={() => setToast("")} />
     {loading && results.length === 0 ? <section className="panel results-empty" aria-live="polite"><Play /><h2>กำลังโหลดผลลัพธ์...</h2></section>
       : results.length === 0 ? <section className="panel results-empty"><Play /><h2>ยังไม่มีวิดีโอผลลัพธ์สุดท้าย</h2><p>วิดีโอจะปรากฏเมื่อ Queue Runner รวม Final ของโปรเจกต์สำเร็จ</p></section>
-        : <section className="results-grid">{results.map((item) => {
+        : <section className="results-grid rp-poster-grid">{results.map((item) => {
           const presentation = resultPresentation(item);
-          return <article className={`result-card panel result-state-${presentation.tone}`} key={item.id}>
+          const isSelected = selectedIds.has(item.id);
+          return <article className={`result-card panel result-state-${presentation.tone} rp-poster ${isSelected ? "rp-selected" : ""}`} key={item.id}>
             <div className="real-result-thumb">{presentation.playable
               ? <><video src={item.outputUrl || undefined} poster={item.metadata?.sourceImageUrl || undefined} muted preload="metadata" /><VideoPlayButton label={`เล่นวิดีโอ ${item.projectTitle}`} onClick={() => setSelectedVideo(item)} /></>
               : <div><Play /><span>{presentation.label}</span><small>{presentation.detail}</small></div>}
               <span className="duration">{formatDuration(item.durationSeconds)}</span>
             </div>
-            <div className="result-meta"><h3>{item.projectTitle}</h3><p>Project ID: &nbsp;{item.projectId}</p>
-              <p className="result-video-model"><strong>{resultVideoModelLabel(item.videoModel, item.provider)}</strong><span>{item.sceneDurationSec ? `${item.sceneDurationSec} วินาทีต่อฉาก` : "ระยะเวลาตามผู้ให้บริการ"}</span></p>
+            <label className="rp-select" onClick={(event) => event.stopPropagation()}>
+              <input type="checkbox" checked={isSelected} onChange={() => toggleSelect(item.id)} aria-label={`เลือก ${item.projectTitle}`} />
+            </label>
+            <button type="button" className="rp-menu-btn" aria-label={`ตัวเลือกเพิ่มเติมสำหรับ ${item.projectTitle}`} onClick={() => setMenuOpenId(menuOpenId === item.id ? null : item.id)}><MoreVertical /></button>
+            {menuOpenId === item.id && <>
+              <div className="rp-menu-scrim" onClick={() => setMenuOpenId(null)} />
+              <div className="rp-menu">
+                <button type="button" disabled={deletingId === item.id} onClick={() => { setMenuOpenId(null); remove(item); }}><Trash2 />ลบ</button>
+              </div>
+            </>}
+            <div className="rp-overlay">
+              <h3>{item.projectTitle}</h3>
+              <span className="rp-id">Project ID: {item.projectId}</span>
+              <div className="rp-tags">
+                <span className="rp-chip">{item.provider === "grok" ? "Grok" : "Google Flow"}</span>
+                <span className="rp-chip">{resultVideoModelLabel(item.videoModel, item.provider)}</span>
+              </div>
               {presentation.tone !== "completed" && <p className="result-error" role="status">{presentation.detail}</p>}
-              <div><ProviderBadge provider={item.provider === "grok" ? "Grok" : "Google Flow"} /><button className="danger-icon" disabled={deletingId === item.id} aria-label={deletingId === item.id ? "กำลังลบผลลัพธ์" : `ลบผลลัพธ์ ${item.projectTitle}`} onClick={() => remove(item)}><Trash2 /></button></div>
-              <small>{new Date(item.createdAt).toLocaleString("th-TH")}</small>
+              <small className="rp-date">{new Date(item.createdAt).toLocaleString("th-TH")}</small>
             </div>
           </article>;
         })}</section>}
@@ -120,6 +193,16 @@ export default function ResultsClient() {
       error={deleteError}
       onCancel={() => { if (!deletingId) { setDeleteCandidate(null); setDeleteError(""); } }}
       onConfirm={() => void confirmRemove()}
+    />
+    <ConfirmDeleteModal
+      open={bulkDeleteOpen}
+      title="ลบวิดีโอที่เลือก"
+      itemName={`${selectedIds.size} รายการที่เลือก`}
+      description="การลบนี้ถาวรและไม่สามารถกู้คืนได้ Project ต้นฉบับจะไม่ถูกลบ"
+      pending={bulkDeleting}
+      error={bulkDeleteError}
+      onCancel={() => { if (!bulkDeleting) { setBulkDeleteOpen(false); setBulkDeleteError(""); } }}
+      onConfirm={() => void confirmBulkDelete()}
     />
     <VideoModal
       open={Boolean(selectedVideo?.outputUrl)}

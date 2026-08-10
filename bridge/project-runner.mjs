@@ -2,6 +2,7 @@ import { createFlowProject, generateFlowMedia, mergeSceneVideos, validateVideoFi
 import fs from "node:fs";
 import path from "node:path";
 import { assertStoryboardVideoCompatibility, resolveVideoConfig } from "../lib/pipeline/video-models.js";
+import { generateGrokMedia } from "./grok-engine.mjs";
 
 const active = new Map();
 const EVENT_RETRY_ATTEMPTS = 3;
@@ -47,9 +48,150 @@ async function event(context, payload) {
   throw failure;
 }
 
+async function runGrokPlan(context, plan) {
+  if (plan.runtime?.grokWorkflowVersion !== 1) throw new Error("Grok Image-to-Video workflow contract is unavailable");
+  if (!Array.isArray(plan.scenes) || plan.scenes.length === 0) throw new Error("Runtime plan did not contain a Grok scene");
+  const imageProvider = plan.grokImageProvider === "google-flow" || plan.runtime?.grokImageProvider === "google-flow"
+    ? "google-flow"
+    : "grok";
+  let flowProjectId = imageProvider === "google-flow"
+    ? plan.scenes.map((scene) => scene.recovery?.flowProjectId).find(Boolean) || ""
+    : "";
+  const clips = [];
+  for (const scene of plan.scenes) {
+    if (context.signal.aborted) throw new Error("Queue runner stopped");
+    const recoveredFile = localFileForUrl(scene.recovery?.outputUrl || "", context.mediaDir);
+    let clip = scene.recovery?.videoMediaId && scene.recovery?.workflowId
+      && scene.recovery?.videoModel === "grok_imagine_10s"
+      && recoveredFile && fs.existsSync(recoveredFile)
+      ? {
+          mediaId: scene.recovery.videoMediaId,
+          workflowId: scene.recovery.workflowId,
+          localUrl: scene.recovery.outputUrl,
+          localFile: recoveredFile,
+          durationSeconds: validateVideoFile(recoveredFile, 10, `Recovered Grok Scene ${scene.sceneNumber}`),
+          videoModel: "grok_imagine_10s",
+          videoGenerationMode: "GROK_IMAGE_TO_VIDEO",
+          referenceImageIds: [],
+        }
+      : null;
+    if (!clip) {
+      let sourceImage = null;
+      if (imageProvider === "google-flow") {
+        const recoveredImageFile = localFileForUrl(scene.recovery?.sourceImageUrl || "", context.mediaDir);
+        if (scene.recovery?.imageMediaId && scene.recovery?.flowProjectId && recoveredImageFile && fs.existsSync(recoveredImageFile)) {
+          sourceImage = {
+            mediaId: scene.recovery.imageMediaId,
+            projectId: scene.recovery.flowProjectId,
+            localUrl: scene.recovery.sourceImageUrl,
+            localFile: recoveredImageFile,
+          };
+          flowProjectId = sourceImage.projectId;
+        } else if (scene.recovery?.imageMediaId) {
+          throw new Error(`Accepted Google Flow Image Scene ${scene.sceneNumber} requires reconciliation; provider resubmit is blocked`);
+        }
+        if (!sourceImage) {
+          if (!flowProjectId) {
+            context.currentStep = "grok.flow-image-project";
+            const created = await createFlowProject(context);
+            flowProjectId = created.projectId;
+          }
+          context.currentStep = `scene.${scene.sceneNumber}.flow-image`;
+          await event(context, { type: "scene.image.started", sceneId: scene.id });
+          sourceImage = await generateFlowMedia({
+            provider: "google-flow",
+            mediaType: "image",
+            prompt: scene.imagePrompt,
+            projectId: flowProjectId,
+            referenceImageIds: [],
+            seed: scene.storyboardSeed,
+            imageModel: "NARWHAL",
+            onAccepted: (accepted) => event(context, {
+              type: "scene.image.accepted",
+              sceneId: scene.id,
+              media: accepted,
+            }),
+            jobId: `${context.queueItemId}-scene-${scene.sceneNumber}-flow-image`,
+          }, context);
+          await event(context, {
+            type: "scene.image.completed",
+            sceneId: scene.id,
+            media: { ...sourceImage, sourceImageUrl: sourceImage.localUrl },
+          });
+        }
+      }
+      context.currentStep = `scene.${scene.sceneNumber}.grok-image-video`;
+      await event(context, { type: "scene.video.started", sceneId: scene.id });
+      clip = await generateGrokMedia({
+        imagePrompt: scene.imagePrompt,
+        videoPrompt: scene.videoPrompt,
+        sourceImageFile: sourceImage?.localFile || "",
+        jobId: `${context.queueItemId}-scene-${scene.sceneNumber}-grok`,
+      }, context);
+      await event(context, {
+        type: "scene.video.completed",
+        sceneId: scene.id,
+        media: {
+          ...clip,
+          videoMediaId: clip.mediaId,
+          videoModel: "grok_imagine_10s",
+          expectedDurationSeconds: 10,
+          modelDurationSeconds: 10,
+          actualDurationSeconds: clip.durationSeconds,
+          durationSeconds: clip.durationSeconds,
+          sourceImageUrl: sourceImage?.localUrl || "",
+          startImageMediaId: sourceImage?.mediaId || clip.referenceImageIds?.[0] || "",
+        },
+      });
+    }
+    clips.push({ ...clip, sceneNumber: scene.sceneNumber });
+  }
+  const actualClipDurations = clips.map((clip, index) => validateVideoFile(clip.localFile, 10, `Grok Scene ${index + 1}`));
+  const probedDuration = actualClipDurations.reduce((sum, value) => sum + value, 0);
+  const sceneVideoMediaIds = clips.map((clip) => clip.mediaId);
+  context.currentStep = "final.merge";
+  await event(context, { type: "queue.finalizing", sceneCount: clips.length });
+  const final = clips.length === 1
+    ? { ...clips[0], expectedDurationSeconds: actualClipDurations[0] }
+    : await mergeSceneVideos(clips, context.queueItemId, context.mediaDir, context.mediaBaseUrl, {
+        videoModel: "grok_imagine_10s",
+        sceneDurationSeconds: 10,
+      });
+  const actualDuration = validateVideoFile(final.localFile, probedDuration, "Final Grok video");
+  await event(context, {
+    type: "queue.completed",
+    sceneCount: clips.length,
+    durationSeconds: actualDuration,
+    videoModel: "grok_imagine_10s",
+    media: {
+      localUrl: final.localUrl,
+      videoModel: "grok_imagine_10s",
+      durationSeconds: actualDuration,
+      expectedDurationSeconds: probedDuration,
+      actualDurationSeconds: actualDuration,
+      modelDurationSeconds: clips.length * 10,
+      sceneVideoMediaIds,
+    },
+  });
+  context.result = {
+    outputUrl: final.localUrl,
+    sceneCount: clips.length,
+    provider: "grok",
+    grokImageProvider: imageProvider,
+    videoModel: "grok_imagine_10s",
+    durationSeconds: actualDuration,
+    actualDurationSeconds: actualDuration,
+  };
+}
+
 async function run(context) {
   try {
     const { plan } = await appApi(context.appBaseUrl, "/api/queue/plan", { queueItemId: context.queueItemId }, context.signal);
+    if (plan.provider === "grok") {
+      await runGrokPlan(context, plan);
+      context.state = "completed";
+      return;
+    }
     const videoConfig = resolveVideoConfig(plan);
     assertStoryboardVideoCompatibility(videoConfig);
     if (videoConfig.videoModel !== "abra_r2v_10s" || videoConfig.durationSeconds !== 10) {
@@ -333,6 +475,8 @@ export function startProjectRunner(queueItemId, options) {
     accountProvider: options.accountProvider,
     refreshAccount: options.refreshAccount,
     onGenerationTerminal: options.onGenerationTerminal,
+    grokSessionProvider: options.grokSessionProvider,
+    extensionInstallId: options.extensionInstallId,
   };
   active.set(queueItemId, context);
   void run(context);

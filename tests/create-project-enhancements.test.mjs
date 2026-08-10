@@ -48,6 +48,10 @@ test("Create Project UI supports defaults, custom mood, and valid blank scenes",
   assert.match(source, /เว้นว่างได้ — ระบบจะสุ่มเรื่องราวจาก Prompt กลางและอารมณ์ภาพยนตร์/);
   assert.match(source, /"กำหนดเอง" : "สุ่มจาก Prompt กลาง"/);
   assert.doesNotMatch(source, /form\.sceneInputs\.some\(\(scene\) => !scene\.trim\(\)\)/);
+  assert.match(source, /id="grok-image-provider"/);
+  assert.match(source, /Google Flow — ฟรี/);
+  assert.match(source, /Google Flow เจนภาพฟรี/);
+  assert.doesNotMatch(source, /Grok Mode ใช้ Imagine Image → Video ความยาว 10 วินาทีต่อฉาก/);
 });
 
 test("project, draft, queue, and preferences persist scene and mood settings", async () => {
@@ -62,6 +66,8 @@ test("project, draft, queue, and preferences persist scene and mood settings", a
   assert.match(queue, /sceneCount,[\s\S]*cinematicMood,[\s\S]*customMood/);
   assert.match(route, /cinematicMood/);
   assert.match(route, /customMood/);
+  assert.match(projects, /grokImageProvider/);
+  assert.match(queue, /grokImageProvider/);
   assert.match(schema, /appPreferences/);
   assert.match(preference, /ON CONFLICT\(key\) DO UPDATE/);
   assert.match(migration, /CREATE TABLE `app_preferences`/);
@@ -101,7 +107,7 @@ test("Sidebar consumes safe provider endpoints with conservative refresh and ell
   assert.match(grokStore, /\/api\/grok\/status/);
   assert.match(grokStore, /\/api\/grok\/connect/);
   assert.match(component, /Connect \/ Open Grok/);
-  assert.match(component, /Generation · Coming later/);
+  assert.match(component, /Image → Video 10s/);
   assert.equal(grokAccountPresentation(normalizeGrokAccountStatus({ connected: true, authenticated: true, sessionState: "authenticated", accountIdentifier: "grok@example.com" })).connection, "Connected");
   assert.match(css, /text-overflow:ellipsis/);
   assert.doesNotMatch(`${store}\n${grokStore}\n${component}`, /accessToken|bearer|cookie|captcha|signedUrl|installId|rawProfile/i);

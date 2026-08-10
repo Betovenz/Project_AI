@@ -47,3 +47,6 @@ __pycache__/
 /work/
 /runtime-results/
 /bridge/flow-accounts*.json
+
+# local project archives
+/app.zip

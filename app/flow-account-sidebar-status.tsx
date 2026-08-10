@@ -6,7 +6,7 @@ import { flowAccountPresentation } from "@/lib/client/flow-account-status.mjs";
 import { connectFlowProvider, refreshFlowAccountStatus, useFlowAccountStatus } from "@/lib/client/flow-account-status-store";
 import { grokAccountPresentation } from "@/lib/client/grok-account-status.mjs";
 import { connectGrokProvider, refreshGrokAccountStatus, useGrokAccountStatus } from "@/lib/client/grok-account-status-store";
-import { GoogleGIcon } from "./ui";
+import { GoogleGIcon, GrokLogo } from "./ui";
 import { StatusToast } from "./shared-modals";
 
 type BusyAction = "" | "flow-connect" | "flow-refresh" | "grok-connect" | "grok-refresh";
@@ -101,13 +101,13 @@ export function FlowAccountSidebarStatus() {
     </div>
 
     <div
-      className={`sidebar-provider-status grok sidebar-grok-hidden ${busy === "grok-connect" ? "connecting" : grok.tone}`}
+      className={`sidebar-provider-status grok ${busy === "grok-connect" ? "connecting" : grok.tone}`}
       role="status"
       aria-live="polite"
-      aria-label={`Grok ${busy === "grok-connect" ? "Connecting" : grok.connection}, ${grok.account}, generation Coming later`}
+      aria-label={`Grok ${busy === "grok-connect" ? "Connecting" : grok.connection}, ${grok.account}`}
     >
       <div className="sidebar-provider-head">
-        <span className="sidebar-provider-icon grok" aria-hidden="true">G</span>
+        <span className="sidebar-provider-icon grok" aria-hidden="true"><GrokLogo /></span>
         <strong className="sidebar-provider-title">Grok</strong>
         <span className="sidebar-provider-pill">{busy === "grok-connect" ? "Connecting" : grok.connection}</span>
       </div>
@@ -123,7 +123,7 @@ export function FlowAccountSidebarStatus() {
         ) : (
           <div className="sidebar-provider-row">
             <small>Generation</small>
-            <span>Coming later</span>
+            <span>Image → Video 10s</span>
           </div>
         )}
         <button type="button" className="sidebar-provider-refresh" disabled={Boolean(busy)} aria-label="Refresh Grok connection" title="Refresh connection" onClick={() => void refreshGrok()}>

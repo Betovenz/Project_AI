@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { hardenSecretFile, protectSecret } from "./os-secret-store.mjs";
+import { hardenSecretFile, protectSecret, unprotectSecret } from "./os-secret-store.mjs";
 
 const PROVIDER = "grok";
 const ALLOWED_COOKIE_NAMES = new Set(["sso", "sso-rw"]);
@@ -93,6 +93,24 @@ export async function grokSessionStatus({ extensionConnected = false, extensionI
   return safeGrokStatus({ connected: true, row, now });
 }
 
+export async function grokSessionCredentials(extensionInstallId = "", now = Date.now()) {
+  const bindingKey = cleanString(extensionInstallId, 128);
+  if (!bindingKey) throw Object.assign(new Error("Grok Extension profile is not selected."), { code: "GROK_PROFILE_REQUIRED" });
+  const document = await readDocument();
+  const row = document.sessions?.[bindingKey];
+  const expiresAt = Date.parse(row?.expiresAt || "");
+  if (!row?.cookieProtected || (Number.isFinite(expiresAt) && expiresAt <= now)) {
+    throw Object.assign(new Error("Grok session is missing or expired; reconnect Grok."), { code: "GROK_LOGIN_REQUIRED" });
+  }
+  const cookies = parseGrokCapture(await unprotectSecret(row.cookieProtected));
+  if (!cookies.length) throw Object.assign(new Error("Grok session contains no usable cookies."), { code: "GROK_LOGIN_REQUIRED" });
+  return {
+    installId: bindingKey,
+    sessionId: cleanString(row.sessionId),
+    cookieHeader: cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; "),
+  };
+}
+
 function safeGrokStatus({ connected, row = null, now }) {
   const expiresAt = Date.parse(row?.expiresAt || "");
   const expired = Boolean(row) && Number.isFinite(expiresAt) && expiresAt <= now;
@@ -103,7 +121,7 @@ function safeGrokStatus({ connected, row = null, now }) {
     authenticated,
     sessionState: !connected ? "offline" : !row ? "login_required" : expired ? "expired" : "authenticated",
     accountIdentifier: authenticated ? cleanString(row.accountIdentifier) || null : null,
-    generationEnabled: false,
+    generationEnabled: authenticated,
     checkedAt: new Date(now).toISOString(),
   };
 }

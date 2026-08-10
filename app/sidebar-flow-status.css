@@ -5,6 +5,7 @@
 .sidebar-provider-icon{width:26px;height:26px;border-radius:6px;background:#0c2740;display:grid;place-items:center;flex:0 0 auto}
 .sidebar-provider-icon .google-g-icon{width:16px;height:16px}
 .sidebar-provider-icon.grok{color:#d1a2f2;background:#21172d;font-weight:700;font-size:13px}
+.sidebar-provider-icon.grok .grok-logo{width:20px;height:20px;border-radius:4px}
 .sidebar-provider-title{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:#eef3f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sidebar-provider-pill{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:3px 7px 3px 6px;border-radius:20px;font-size:9px;font-weight:600;border:1px solid;white-space:nowrap}
 .sidebar-provider-pill:before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto}
@@ -30,8 +31,6 @@
 .sidebar-provider-connect:hover:not(:disabled){border-color:#42b7ff;color:#fff}
 .sidebar-provider-connect:disabled{opacity:.5;cursor:not-allowed}
 .sidebar-provider-status.grok .sidebar-provider-connect{border-color:#694b82;background:#251735;color:#ddb8f5}
-
-.sidebar-grok-hidden{display:none!important}
 
 @media(max-height:780px){
   .sidebar-status-stack{gap:8px}

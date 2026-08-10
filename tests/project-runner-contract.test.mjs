@@ -55,12 +55,12 @@ test("Extension advertises harvestLabs and has MV3 scripting permission for capt
   const registry = fs.readFileSync(new URL("../bridge/extension-registry.mjs", import.meta.url), "utf8");
   const server = fs.readFileSync(new URL("../bridge/server.mjs", import.meta.url), "utf8");
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "0.10.0");
+  assert.equal(manifest.version, "0.14.0");
   assert.ok(manifest.permissions.includes("scripting"));
   assert.match(protocol, /PROTOCOL_VERSION\s*=\s*4/);
   assert.match(protocol, /HARVEST_LABS:\s*"harvestLabs"/);
   assert.doesNotMatch(`${protocol}\n${extension}\n${server}`, /openProviderTab|OPEN_PROVIDER_TAB/);
-  assert.match(registry, /EXPECTED_EXTENSION_VERSION\s*=\s*"0\.10\.0"/);
+  assert.match(registry, /EXPECTED_EXTENSION_VERSION\s*=\s*"0\.14\.0"/);
   assert.match(registry, /EXTENSION_PROTOCOL_VERSION\s*=\s*4/);
   assert.match(server, /v:\s*EXTENSION_PROTOCOL_VERSION/);
   assert.doesNotMatch(server, /v:\s*2\b/);
@@ -78,7 +78,7 @@ test("runtime bootstrap and terminal state are honest", () => {
   const execution = fs.readFileSync(new URL("../lib/data/execution.ts", import.meta.url), "utf8");
   assert.match(runner, /plan\.requiresSharedCharacter !== true/);
   assert.match(runner, /type:\s*"character\.completed"/);
-  assert.match(queue, /sharedCharacterWorkflowVersion:\s*3/);
+  assert.match(queue, /sharedCharacterWorkflowVersion:\s*provider === "grok" \? null : 3/);
   assert.match(queue, /lockedCharacterPrompt/);
   assert.match(queue, /identitySeed/);
   assert.doesNotMatch(execution, /scene\.character\./);
@@ -132,8 +132,8 @@ test("shared Character workflow creates one Character then sequential Storyboard
   const runner = fs.readFileSync(new URL("../bridge/project-runner.mjs", import.meta.url), "utf8");
   const queue = fs.readFileSync(new URL("../lib/data/queue.ts", import.meta.url), "utf8");
   const execution = fs.readFileSync(new URL("../lib/data/execution.ts", import.meta.url), "utf8");
-  const sceneLoopIndex = runner.indexOf("for (const scene of plan.scenes)");
   const characterIndex = runner.indexOf('type: "character.started"');
+  const sceneLoopIndex = runner.indexOf("for (const scene of plan.scenes)", characterIndex);
   const storyboardIndex = runner.indexOf('type: "scene.image.started"', sceneLoopIndex);
   const videoIndex = runner.indexOf('type: "scene.video.started"', sceneLoopIndex);
   const completedVideoIndex = runner.indexOf('type: "scene.video.completed"', sceneLoopIndex);
@@ -160,9 +160,10 @@ test("shared Character workflow creates one Character then sequential Storyboard
 test("future queue snapshots lock shared Character v3 while legacy snapshots fail before claim", () => {
   const queue = fs.readFileSync(new URL("../lib/data/queue.ts", import.meta.url), "utf8");
   assert.match(queue, /schemaVersion:\s*6/);
-  assert.match(queue, /runtime:\s*\{ \.\.\.video, videoContractVersion:\s*1, sharedCharacterWorkflowVersion:\s*3 \}/);
+  assert.match(queue, /sharedCharacterWorkflowVersion:\s*provider === "grok" \? null : 3/);
+  assert.match(queue, /grokWorkflowVersion:\s*provider === "grok" \? 1 : null/);
   assert.match(queue, /WORKFLOW_VERSION_UNSUPPORTED/);
-  assert.match(queue, /requiresSharedCharacter:\s*true/);
+  assert.match(queue, /requiresSharedCharacter:\s*item\.provider === "google-flow"/);
   assert.doesNotMatch(queue, /requiresCharacterPerScene:\s*true/);
 });
 
@@ -200,4 +201,56 @@ test("finalize accepts playable actual durations and persists actual merge truth
   assert.doesNotMatch(engine, /Math\.abs\(actual\s*-\s*expected\).*throw/);
   assert.match(execution, /actualDurationSeconds/);
   assert.match(execution, /sceneVideoMediaIds/);
+});
+
+test("TikTok Web publishing pins an account, keeps baskets disabled, and supports disclosure plus live logs", () => {
+  const manifest = JSON.parse(fs.readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8"));
+  const protocol = fs.readFileSync(new URL("../extension/src/lib/protocol.js", import.meta.url), "utf8");
+  const background = fs.readFileSync(new URL("../extension/src/background.js", import.meta.url), "utf8");
+  const publisher = fs.readFileSync(new URL("../extension/src/content/tiktok-publisher.js", import.meta.url), "utf8");
+  const server = fs.readFileSync(new URL("../bridge/server.mjs", import.meta.url), "utf8");
+  const tiktokScripts = manifest.content_scripts.filter((row) => row.matches.some((match) => match.includes("tiktok.com")));
+  assert.equal(manifest.version, "0.14.0");
+  assert.ok(tiktokScripts.some((row) => row.js.includes("src/content/tiktok-publisher.js")));
+  assert.match(protocol, /PUBLISH_TIKTOK:\s*"publishTikTok"/);
+  assert.match(protocol, /SCAN_TIKTOK_PROFILE:\s*"scanTikTokProfile"/);
+  assert.match(background, /action === ACTION\.PUBLISH_TIKTOK/);
+  assert.match(background, /action === ACTION\.SCAN_TIKTOK_PROFILE/);
+  assert.match(server, /\/api\/tiktok\/post-web\/publish/);
+  assert.match(server, /\/api\/tiktok\/accounts/);
+  assert.match(server, /\/api\/tiktok\/post-web\/logs/);
+  assert.match(server, /resolveExtension\(installId\)/);
+  assert.match(server, /TikTok account mismatch/);
+  assert.match(server, /basketDisabled:\s*true/);
+  assert.match(server, /liveProviderLoginState\("tiktok"/);
+  assert.match(server, /TikTok media must come from the active local Bridge/);
+  assert.match(publisher, /finalize[\s\S]*\? input\.finalize[\s\S]*: "prepare"/);
+  assert.match(publisher, /if \(finalize === "prepare"\)/);
+  assert.match(publisher, /applyDisclosure/);
+  assert.match(publisher, /Content disclosure/);
+  assert.match(publisher, /button\[data-testid="post_video_button"\]/);
+  assert.doesNotMatch(`${server}\n${background}\n${publisher}`, /attachProduct|productId|productCta/);
+});
+
+test("Grok Mode ports Imagine image-to-video through the locked Extension profile", () => {
+  const manifest = JSON.parse(fs.readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8"));
+  const protocol = fs.readFileSync(new URL("../extension/src/lib/protocol.js", import.meta.url), "utf8");
+  const background = fs.readFileSync(new URL("../extension/src/background.js", import.meta.url), "utf8");
+  const generator = fs.readFileSync(new URL("../extension/src/content/grok-generator.js", import.meta.url), "utf8");
+  const engine = fs.readFileSync(new URL("../bridge/grok-engine.mjs", import.meta.url), "utf8");
+  const runner = fs.readFileSync(new URL("../bridge/project-runner.mjs", import.meta.url), "utf8");
+  assert.ok(manifest.permissions.includes("webRequest"));
+  assert.ok(manifest.content_scripts.some((row) => row.world === "MAIN" && row.js.includes("src/content/grok-api.js")));
+  assert.match(protocol, /GENERATE_GROK:\s*"generateGrok"/);
+  assert.match(background, /action === ACTION\.GENERATE_GROK/);
+  assert.match(background, /x-statsig-id/i);
+  assert.match(generator, /payload\.sourceImageDataUrl \? "external_image_video" : "image_video"/);
+  assert.match(generator, /videoLength:\s*Number\(payload\.durationSeconds \|\| 10\)/);
+  assert.match(engine, /assets\\\.grok\\\.com/);
+  assert.match(engine, /grok_imagine_10s/);
+  assert.match(runner, /runGrokPlan/);
+  assert.match(runner, /GROK_IMAGE_TO_VIDEO/);
+  assert.match(runner, /imageProvider === "google-flow"/);
+  assert.match(runner, /generateFlowMedia/);
+  assert.match(engine, /sourceImageDataUrl/);
 });

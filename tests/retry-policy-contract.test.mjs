@@ -70,7 +70,7 @@ test("two-scene acceptance is exactly three images, two videos and one ordered m
   assert.match(runner, /clips\.length !== plan\.scenes\.length/);
   assert.match(runner, /mergeSceneVideos\(clips/);
   assert.match(queue, /characterSeed:\s*identitySeed/);
-  assert.match(queue, /sharedCharacterWorkflowVersion:\s*3/);
+  assert.match(queue, /sharedCharacterWorkflowVersion:\s*provider === "grok" \? null : 3/);
   assert.match(queue, /storyboardSeed:\s*\(identitySeed \+ 10_000 \+ sceneNumber\)/);
   assert.match(queue, /videoSeed:\s*\(identitySeed \+ 20_000 \+ sceneNumber\)/);
 });

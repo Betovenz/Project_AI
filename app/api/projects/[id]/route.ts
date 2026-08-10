@@ -36,7 +36,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       throw new DataError(400, "VIDEO_MODEL_DURATION_MISMATCH", "sceneDurationSec must match the selected video model");
     }
     const hasProjectFields = ["title", "career", "summary", "status"].some((key) => payload[key] !== undefined);
-    const hasSetup = ["gender", "storyType", "tone", "provider", "videoModel", "sceneDurationSec", "sceneCount", "sceneInputs", "cinematicMood", "customMood"].some((key) => payload[key] !== undefined);
+    const hasSetup = ["gender", "storyType", "tone", "provider", "grokImageProvider", "videoModel", "sceneDurationSec", "sceneCount", "sceneInputs", "cinematicMood", "customMood"].some((key) => payload[key] !== undefined);
     if (!hasProjectFields && !hasSetup) {
       throw new DataError(400, "VALIDATION_ERROR", "No supported fields supplied");
     }
@@ -54,6 +54,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         storyType: typeof payload.storyType === "string" ? payload.storyType : undefined,
         tone: typeof payload.tone === "string" ? payload.tone : undefined,
         provider: payload.provider === "grok" ? "grok" : payload.provider === "google-flow" ? "google-flow" : undefined,
+        grokImageProvider: payload.grokImageProvider === "grok" ? "grok" : payload.grokImageProvider === "google-flow" ? "google-flow" : undefined,
         videoModel: payload.videoModel as "abra_r2v_10s" | "abra_t2v_10s" | "veo_3_1_i2v_lite" | undefined,
         sceneDurationSec: payload.sceneDurationSec === 10 ? 10 : payload.sceneDurationSec === 8 ? 8 : payload.sceneDurationSec === null ? null : undefined,
         sceneCount: typeof payload.sceneCount === "number" ? payload.sceneCount : undefined,

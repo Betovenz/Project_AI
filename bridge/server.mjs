@@ -15,7 +15,15 @@ import { generateFlowMedia, getFlowCredits, probeFlowSession, cleanError } from 
 import { projectRunnerStatus, startProjectRunner, stopProjectRunner } from "./project-runner.mjs";
 import { ensureRunnerSessionReady } from "./runner-preflight.mjs";
 import { createFlowAccountStatusService } from "./flow-account-status.mjs";
-import { grokSessionStatus, persistGrokSession } from "./provider-session-store.mjs";
+import { grokSessionCredentials, grokSessionStatus, persistGrokSession } from "./provider-session-store.mjs";
+import {
+  addTikTokPostLog,
+  deleteTikTokAccount,
+  listTikTokAccounts,
+  listTikTokPostLogs,
+  normalizeTikTokAccount,
+  saveTikTokAccounts,
+} from "./tiktok-post-store.mjs";
 import { assertStoryboardVideoCompatibility, resolveVideoConfig } from "../lib/pipeline/video-models.js";
 import {
   EXTENSION_PROTOCOL_VERSION,
@@ -38,12 +46,17 @@ const PORT_SCAN_SPAN = 10;
 const requestedPort = Number(process.env.BLUE_VIRAL_BRIDGE_PORT || DEFAULT_PORT);
 let activePort = requestedPort;
 const MAX_BYTES = 12 * 1024 * 1024;
+const MAX_TIKTOK_UPLOAD_BYTES = 512 * 1024 * 1024;
 const ALLOWED_ACTIONS = new Set([
-  "ping", "status", "ensureFlowTab", "harvestLabs", "mintCaptcha", "refreshCaptcha", "connectProvider",
+  "ping", "status", "ensureFlowTab", "harvestLabs", "mintCaptcha", "refreshCaptcha", "connectProvider", "generateGrok", "scanTikTokProfile", "publishTikTok",
 ]);
 const ALLOWED_PROVIDERS = new Set(["google_flow", "grok", "tiktok"]);
 const WEB_ORIGINS = new Set(["http://localhost:3000", "http://127.0.0.1:3000"]);
 const MEDIA_DIR = path.resolve(process.env.BLUE_VIRAL_MEDIA_DIR || "runtime-results");
+
+function isAllowedMediaOrigin(origin) {
+  return WEB_ORIGINS.has(origin) || /^https:\/\/(?:[A-Za-z0-9-]+\.)*tiktok\.com$/i.test(origin);
+}
 
 let extensionInfo = null;
 let lastStatus = null;
@@ -68,7 +81,7 @@ async function nextQueueVideoContract() {
     error.action = envelope?.error?.code === "QUEUE_EMPTY" ? "add_queue_job" : "review_video_model";
     throw error;
   }
-  return resolveVideoConfig(envelope.data?.contract || {});
+  return envelope.data?.contract || {};
 }
 
 function json(response, status, payload, origin = "") {
@@ -204,6 +217,55 @@ function flowOnboardingExtensionCommand(action, data, timeoutMs, installId = "")
 
 function activeExtensionInstallId() {
   return resolveExtension()?.meta?.installId || "";
+}
+
+function tikTokAccountPayload() {
+  const profiles = extensionProfiles();
+  const profileByInstallId = new Map(profiles.map((profile) => [profile.installId, profile]));
+  const accounts = listTikTokAccounts().map((account) => {
+    const profile = profileByInstallId.get(account.installId);
+    return {
+      ...account,
+      profileLabel: profile?.profileLabel || account.profileLabel,
+      connected: Boolean(profile?.connected && profile?.compatible),
+      loginState: profile?.connected ? account.loginState : "offline",
+      extensionVersion: profile?.version || null,
+    };
+  });
+  return { accounts, profiles };
+}
+
+async function scanTikTokAccount(installId, { interactive = true } = {}) {
+  const selected = resolveExtension(installId);
+  if (!selected) throw new Error("Selected TikTok Extension/Profile is not connected");
+  const result = await command("scanTikTokProfile", { interactive }, 45_000, installId, { reconnectGraceMs: 5_000 });
+  const account = normalizeTikTokAccount({
+    ...result,
+    installId,
+    profileLabel: selected.meta.profileLabel,
+    connected: true,
+  });
+  if (!account) throw new Error("Selected TikTok profile returned an invalid identity");
+  saveTikTokAccounts([account]);
+  return account;
+}
+
+async function scanAllTikTokAccounts() {
+  const profiles = extensionProfiles().filter((profile) => profile.connected && profile.compatible);
+  const accounts = [];
+  const errors = [];
+  for (const profile of profiles) {
+    try {
+      accounts.push(await scanTikTokAccount(profile.installId, { interactive: true }));
+    } catch (error) {
+      errors.push({ installId: profile.installId, message: cleanError(error) });
+    }
+  }
+  addTikTokPostLog(errors.length ? "warn" : "info", "account.scan", `Scanned ${accounts.length} TikTok profile(s)`, {
+    connectedProfiles: profiles.length,
+    errors: errors.map((row) => row.message).join(" | "),
+  });
+  return { ...tikTokAccountPayload(), errors };
 }
 
 async function liveProviderLoginState(provider, installId = activeExtensionInstallId()) {
@@ -343,13 +405,25 @@ async function selectRunnerFlowAccount(pinnedInstallId = "", signal) {
   }
 }
 
+async function ensureFreeFlowImageSession(installId, signal = AbortSignal.timeout(90_000)) {
+  let account = await selectRunnerFlowAccount(installId, signal);
+  try {
+    await probeFlowSession(account, signal);
+  } catch {
+    await connectCurrentFlowAccount(installId);
+    account = await selectRunnerFlowAccount(installId, signal);
+    await probeFlowSession(account, signal);
+  }
+  return account;
+}
+
 const server = http.createServer(async (request, response) => {
   const origin = String(request.headers.origin || "");
   const url = new URL(request.url || "/", `http://${HOST}:${activePort}`);
   if (request.method === "OPTIONS") {
     response.writeHead(204, {
       ...(WEB_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, X-File-Name",
       "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
     });
     return response.end();
@@ -376,7 +450,7 @@ const server = http.createServer(async (request, response) => {
         "Content-Type": contentType,
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=3600",
-        ...(WEB_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
+        ...(isAllowedMediaOrigin(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
       };
       const range = request.headers.range;
       if (range) {
@@ -420,6 +494,194 @@ const server = http.createServer(async (request, response) => {
       bridge: { state: bridgeConnected ? "connected" : "offline", connected: bridgeConnected },
       flow,
     }, origin);
+  }
+  if (request.method === "GET" && url.pathname === "/api/tiktok/post-web/status") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    const compatibility = extensionCompatibility();
+    const loginState = compatibility.ok
+      ? await liveProviderLoginState("tiktok", activeExtensionInstallId())
+      : "offline";
+    return json(response, 200, {
+      ok: true,
+      data: {
+        bridgeConnected: compatibility.ok,
+        extensionVersion: compatibility.active?.version || null,
+        profileLabel: compatibility.active?.profileLabel || null,
+        loginState,
+        ready: compatibility.ok && loginState === "signed_in",
+      },
+    }, origin);
+  }
+  if (request.method === "GET" && url.pathname === "/api/tiktok/accounts") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    try {
+      const data = url.searchParams.get("refresh") === "1"
+        ? await scanAllTikTokAccounts()
+        : tikTokAccountPayload();
+      return json(response, 200, { ok: true, data }, origin);
+    } catch (error) {
+      addTikTokPostLog("error", "account.scan", "TikTok account scan failed", { error: cleanError(error) });
+      return json(response, 503, { ok: false, error: cleanError(error), data: tikTokAccountPayload() }, origin);
+    }
+  }
+  if (request.method === "POST" && url.pathname === "/api/tiktok/accounts/profile") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    try {
+      const input = await body(request);
+      const installId = String(input.installId || "").trim();
+      if (!installId) throw new Error("TikTok account installId is required");
+      const account = await scanTikTokAccount(installId, { interactive: true });
+      addTikTokPostLog("info", "account.refresh", "Refreshed selected TikTok profile", {
+        installId,
+        account: account.uniqueId ? `@${account.uniqueId}` : account.profileLabel,
+      });
+      return json(response, 200, { ok: true, data: { account, ...tikTokAccountPayload() } }, origin);
+    } catch (error) {
+      addTikTokPostLog("error", "account.refresh", "TikTok profile refresh failed", { error: cleanError(error) });
+      return json(response, 409, { ok: false, error: cleanError(error) }, origin);
+    }
+  }
+  if (request.method === "POST" && url.pathname === "/api/tiktok/accounts/delete") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    try {
+      const input = await body(request);
+      const data = deleteTikTokAccount(input.account || input);
+      addTikTokPostLog("info", "account.delete", "Removed TikTok account from local cache", { installId: data.installId });
+      return json(response, 200, { ok: true, data: { ...data, ...tikTokAccountPayload() } }, origin);
+    } catch (error) {
+      return json(response, 400, { ok: false, error: cleanError(error) }, origin);
+    }
+  }
+  if (request.method === "GET" && url.pathname === "/api/tiktok/post-web/logs") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    return json(response, 200, { ok: true, data: { logs: listTikTokPostLogs(url.searchParams.get("limit")) } }, origin);
+  }
+  if (request.method === "POST" && url.pathname === "/api/tiktok/upload") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    try {
+      const contentType = String(request.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
+      const extensionByType = new Map([
+        ["video/mp4", ".mp4"], ["video/webm", ".webm"], ["video/quicktime", ".mov"],
+        ["video/x-m4v", ".m4v"], ["application/octet-stream", ".mp4"],
+      ]);
+      if (!extensionByType.has(contentType)) throw new Error("unsupported video content type");
+      const declaredSize = Number(request.headers["content-length"] || 0);
+      if (declaredSize > MAX_TIKTOK_UPLOAD_BYTES) throw new Error("video file is too large");
+      const rawName = decodeURIComponent(String(request.headers["x-file-name"] || "video"));
+      const baseName = path.basename(rawName).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "video";
+      const requestedExtension = path.extname(baseName).toLowerCase();
+      const extension = [".mp4", ".webm", ".mov", ".m4v"].includes(requestedExtension)
+        ? requestedExtension
+        : extensionByType.get(contentType);
+      const stem = path.basename(baseName, requestedExtension).slice(0, 60) || "video";
+      const filename = `tiktok-upload-${Date.now()}-${Math.random().toString(16).slice(2, 10)}-${stem}${extension}`;
+      const finalPath = path.join(MEDIA_DIR, filename);
+      const temporaryPath = `${finalPath}.part`;
+      let size = 0;
+      let descriptor = null;
+      fs.mkdirSync(MEDIA_DIR, { recursive: true });
+      try {
+        descriptor = fs.openSync(temporaryPath, "wx", 0o600);
+        for await (const chunk of request) {
+          size += chunk.length;
+          if (size > MAX_TIKTOK_UPLOAD_BYTES) throw new Error("video file is too large");
+          fs.writeSync(descriptor, chunk);
+        }
+        if (!size) throw new Error("video file is empty");
+        fs.closeSync(descriptor);
+        descriptor = null;
+        fs.renameSync(temporaryPath, finalPath);
+      } catch (error) {
+        if (descriptor !== null) fs.closeSync(descriptor);
+        try { fs.unlinkSync(temporaryPath); } catch {}
+        throw error;
+      }
+      return json(response, 201, {
+        ok: true,
+        data: {
+          filename,
+          size,
+          mediaUrl: `http://${HOST}:${activePort}/media/${encodeURIComponent(filename)}`,
+        },
+      }, origin);
+    } catch (error) {
+      return json(response, 400, { ok: false, error: cleanError(error) }, origin);
+    }
+  }
+  if (request.method === "POST" && url.pathname === "/api/tiktok/post-web/publish") {
+    if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
+    try {
+      const input = await body(request);
+      const finalize = String(input.finalize || "prepare");
+      if (!["prepare", "post", "schedule"].includes(finalize)) throw new Error("invalid TikTok finalize mode");
+      const mediaUrl = new URL(String(input.mediaUrl || ""));
+      if (!(["127.0.0.1", "localhost"].includes(mediaUrl.hostname)
+        && mediaUrl.port === String(activePort)
+        && mediaUrl.pathname.startsWith("/media/"))) {
+        throw new Error("TikTok media must come from the active local Bridge");
+      }
+      const caption = String(input.caption || "").trim();
+      if (caption.length > 2_200) throw new Error("TikTok caption is longer than 2,200 characters");
+      const hashtags = Array.isArray(input.hashtags)
+        ? input.hashtags.map((value) => String(value).replace(/^#/, "").trim()).filter(Boolean).slice(0, 30)
+        : [];
+      const scheduleAt = String(input.scheduleAt || "");
+      if (finalize === "schedule") {
+        const time = Date.parse(scheduleAt);
+        if (!Number.isFinite(time) || time < Date.now() + 20 * 60 * 1000 || time > Date.now() + 10 * 24 * 60 * 60 * 1000) {
+          throw new Error("TikTok schedule must be 20 minutes to 10 days from now");
+        }
+      }
+      requireExactExtension(extensionCompatibility());
+      const account = normalizeTikTokAccount(input.account);
+      if (!account) throw new Error("Select a TikTok account before running the Queue");
+      const installId = account.installId;
+      if (!resolveExtension(installId)) throw new Error(`Selected TikTok profile is not connected (${account.profileLabel})`);
+      const liveAccount = await scanTikTokAccount(installId, { interactive: true });
+      if (account.uniqueId && liveAccount.uniqueId !== account.uniqueId) {
+        throw new Error(`TikTok account mismatch: Queue is locked to @${account.uniqueId}, but this profile is ${liveAccount.uniqueId ? `@${liveAccount.uniqueId}` : "unidentified"}`);
+      }
+      const loginState = await liveProviderLoginState("tiktok", installId);
+      if (loginState !== "signed_in" || liveAccount.loginState !== "signed_in") {
+        throw new Error("TikTok is not signed in on the selected Extension/Profile");
+      }
+      const settings = {
+        aiLabel: Boolean(input.settings?.aiLabel),
+        disclose: Boolean(input.settings?.disclose),
+        yourBrand: Boolean(input.settings?.yourBrand),
+        brandedContent: Boolean(input.settings?.brandedContent),
+      };
+      if (settings.disclose && !settings.yourBrand && !settings.brandedContent) {
+        throw new Error("Content disclosure requires Your brand or Branded content");
+      }
+      addTikTokPostLog("info", "queue.dispatch", "Dispatching TikTok job to locked Extension/Profile", {
+        jobId: input.jobId,
+        installId,
+        account: account.uniqueId ? `@${account.uniqueId}` : account.profileLabel,
+        finalize,
+        basket: "disabled",
+      });
+      const data = await command("publishTikTok", {
+        mediaUrl: mediaUrl.href,
+        caption,
+        hashtags,
+        finalize,
+        scheduleAt,
+        settings,
+        basketDisabled: true,
+      }, 6 * 60 * 1000, installId);
+      addTikTokPostLog("info", "queue.complete", "TikTok job finished", {
+        jobId: input.jobId,
+        installId,
+        account: account.uniqueId ? `@${account.uniqueId}` : account.profileLabel,
+        steps: Array.isArray(data?.steps) ? data.steps.join(", ") : "",
+        note: data?.note,
+      });
+      return json(response, 200, { ok: true, data }, origin);
+    } catch (error) {
+      addTikTokPostLog("error", "queue.failed", "TikTok job failed", { error: cleanError(error) });
+      return json(response, 409, { ok: false, error: cleanError(error) }, origin);
+    }
   }
   if (request.method === "GET" && url.pathname === "/api/flow/account-status") {
     if (!WEB_ORIGINS.has(origin)) {
@@ -514,9 +776,32 @@ const server = http.createServer(async (request, response) => {
     if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
     try {
       const compatibility = requireExactExtension(extensionCompatibility());
-      const video = await nextQueueVideoContract();
-      assertStoryboardVideoCompatibility(video);
+      const contract = await nextQueueVideoContract();
       const installId = compatibility.active?.installId || "";
+      if (contract.provider === "grok") {
+        const grok = await currentGrokStatus(true, installId);
+        if (!grok.authenticated || grok.generationEnabled !== true) {
+          const error = new Error("Grok is not connected in the active Extension profile");
+          error.code = "GROK_LOGIN_REQUIRED";
+          error.action = "connect_grok";
+          throw error;
+        }
+        const usesFreeFlowImage = contract.grokImageProvider === "google-flow";
+        if (usesFreeFlowImage) await ensureFreeFlowImageSession(installId);
+        return json(response, 200, { ok: true, data: {
+          ready: true,
+          authenticated: true,
+          provider: "grok",
+          grok,
+          imageGeneration: { provider: usesFreeFlowImage ? "google-flow" : "grok", free: usesFreeFlowImage },
+          profile: { installId, label: compatibility.active?.profileLabel || "Grok profile" },
+          protocolVersion: EXTENSION_PROTOCOL_VERSION,
+          extensionVersion: EXPECTED_EXTENSION_VERSION,
+          video: contract,
+        } }, origin);
+      }
+      const video = resolveVideoConfig(contract);
+      assertStoryboardVideoCompatibility(video);
       const readiness = await ensureRunnerSessionReady({
         installId,
         status: () => flowConnectionStatus({ extensionConnected: true, extensionInstallId: installId }),
@@ -566,6 +851,33 @@ const server = http.createServer(async (request, response) => {
     if (!WEB_ORIGINS.has(origin)) return json(response, 403, { ok: false, error: "origin is not allowed" }, origin);
     try {
       const input = await body(request);
+      if (input.provider === "grok") {
+        const pinnedInstallId = activeExtensionInstallId();
+        const grokImageProvider = input.grokImageProvider === "google-flow" ? "google-flow" : "grok";
+        const grok = await currentGrokStatus(true, pinnedInstallId);
+        if (!pinnedInstallId || !grok.authenticated || grok.generationEnabled !== true) {
+          throw Object.assign(new Error("Grok is not connected in the active Extension profile"), { code: "GROK_LOGIN_REQUIRED" });
+        }
+        if (grokImageProvider === "google-flow") await ensureFreeFlowImageSession(pinnedInstallId);
+        const runner = startProjectRunner(input.queueItemId, {
+          extensionCommand: command,
+          extensionInstallId: pinnedInstallId,
+          grokSessionProvider: grokSessionCredentials,
+          accountProvider: grokImageProvider === "google-flow"
+            ? (signal) => selectRunnerFlowAccount(pinnedInstallId, signal)
+            : undefined,
+          refreshAccount: grokImageProvider === "google-flow"
+            ? () => connectCurrentFlowAccount(pinnedInstallId)
+            : undefined,
+          onGenerationTerminal: grokImageProvider === "google-flow"
+            ? async () => flowAccountStatus.invalidate(pinnedInstallId)
+            : undefined,
+          mediaDir: MEDIA_DIR,
+          mediaBaseUrl: `http://${HOST}:${activePort}`,
+          appBaseUrl: String(process.env.BLUE_VIRAL_APP_URL || "http://localhost:3000").replace(/\/$/, ""),
+        });
+        return json(response, 202, { ok: true, data: { runner } }, origin);
+      }
       const pinnedAccount = await selectRunnerFlowAccount();
       const pinnedInstallId = pinnedAccount.installId;
       await flowAccountStatus.get({

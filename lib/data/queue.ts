@@ -16,7 +16,7 @@ import { advanceStepRetry } from "@/lib/pipeline/retry-policy.mjs";
 import { resolveCharacterLocaleGuidance } from "@/lib/pipeline/character-locale.mjs";
 import { resolveSceneTexts } from "@/lib/pipeline/scene-plan.mjs";
 
-export const QUEUE_PROVIDERS = ["google-flow"] as const;
+export const QUEUE_PROVIDERS = ["google-flow", "grok"] as const;
 export type QueueProvider = (typeof QUEUE_PROVIDERS)[number];
 
 function deterministicIdentitySeed(value: string) {
@@ -42,7 +42,7 @@ export async function enqueueProject(
   provider: QueueProvider = "google-flow",
 ) {
   if (!QUEUE_PROVIDERS.includes(provider)) {
-    throw new DataError(400, "PROVIDER_OUT_OF_SCOPE", "Main generation Queue currently supports google-flow only");
+    throw new DataError(400, "PROVIDER_OUT_OF_SCOPE", "Generation Queue supports google-flow or grok");
   }
   const db = getDb();
   const [project] = await db
@@ -82,10 +82,13 @@ export async function enqueueProject(
   const now = new Date().toISOString();
   let draftContent: Record<string, unknown> = {};
   try { draftContent = JSON.parse(draftRows[0]?.contentJson || "{}"); } catch { draftContent = {}; }
-  const video = resolveVideoConfig({
-    videoModel: project.videoModel ?? draftContent.videoModel,
-    durationSeconds: project.sceneDurationSec ?? draftContent.sceneDurationSec ?? draftContent.durationSeconds,
-  }, { missingModel: LEGACY_VIDEO_MODEL });
+  const video = provider === "grok"
+    ? { videoModel: "grok_imagine_10s", durationSeconds: 10 }
+    : resolveVideoConfig({
+        videoModel: project.videoModel ?? draftContent.videoModel,
+        durationSeconds: project.sceneDurationSec ?? draftContent.sceneDurationSec ?? draftContent.durationSeconds,
+      }, { missingModel: LEGACY_VIDEO_MODEL });
+  const grokImageProvider = draftContent.grokImageProvider === "grok" ? "grok" : "google-flow";
   const snapshotSettings = { videoModel: video.videoModel, sceneDurationSec: video.durationSeconds };
   const sceneCount = Number.isInteger(Number(project.sceneCount))
     ? Math.min(10, Math.max(1, Number(project.sceneCount)))
@@ -106,7 +109,13 @@ export async function enqueueProject(
     draft: draftRows[0] ?? null,
     characters: characterRows,
     scenes: sceneRows,
-    runtime: { ...video, videoContractVersion: 1, sharedCharacterWorkflowVersion: 3 },
+    runtime: {
+      ...video,
+      videoContractVersion: provider === "grok" ? 2 : 1,
+      sharedCharacterWorkflowVersion: provider === "grok" ? null : 3,
+      grokWorkflowVersion: provider === "grok" ? 1 : null,
+      grokImageProvider: provider === "grok" ? grokImageProvider : null,
+    },
   };
   const [queueItem] = await db
     .insert(queueItems)
@@ -132,10 +141,12 @@ export async function enqueueProject(
 export async function claimNextQueueItem() {
   const d1 = getD1();
   const contract = await peekNextQueueRuntimeContract();
-  try {
-    assertStoryboardVideoCompatibility(contract);
-  } catch (error) {
-    throw new DataError(409, error?.code || "VIDEO_MODEL_INVALID", error instanceof Error ? error.message : "Video model is not runnable");
+  if (contract.provider === "google-flow") {
+    try {
+      assertStoryboardVideoCompatibility(contract);
+    } catch (error) {
+      throw new DataError(409, error?.code || "VIDEO_MODEL_INVALID", error instanceof Error ? error.message : "Video model is not runnable");
+    }
   }
   const now = new Date().toISOString();
   const claimed = await d1.prepare(
@@ -144,14 +155,14 @@ export async function claimNextQueueItem() {
            completed_at = NULL, error_message = NULL, updated_at = ?
      WHERE id = (
        SELECT id FROM queue_items
-       WHERE status = 'queued' AND provider = 'google-flow'
-         AND NOT EXISTS (SELECT 1 FROM queue_items WHERE status = 'processing' AND provider = 'google-flow')
+       WHERE status = 'queued' AND provider IN ('google-flow','grok')
+         AND NOT EXISTS (SELECT 1 FROM queue_items WHERE status = 'processing')
        ORDER BY position ASC, enqueued_at ASC LIMIT 1
      )
      RETURNING *`,
   ).bind(now, now).first<Record<string, unknown>>();
   if (!claimed) {
-    const running = await d1.prepare("SELECT id FROM queue_items WHERE status = 'processing' AND provider = 'google-flow' LIMIT 1").first();
+    const running = await d1.prepare("SELECT id FROM queue_items WHERE status = 'processing' LIMIT 1").first();
     throw new DataError(409, running ? "RUNNER_BUSY" : "QUEUE_EMPTY", running ? "A queue job is already processing" : "No queued job is available");
   }
   await d1.prepare("UPDATE projects SET status = 'processing', updated_at = ? WHERE id = ?")
@@ -174,20 +185,25 @@ export async function prepareQueueRuntimePlan(queueItemId: string) {
   ).bind(queueItemId).first<Record<string, unknown>>();
   if (!item) throw new DataError(404, "QUEUE_ITEM_NOT_FOUND", "Queue item not found");
   if (item.status !== "processing") throw new DataError(409, "QUEUE_ITEM_NOT_PROCESSING", "Queue item must be processing");
-  if (item.provider !== "google-flow") throw new DataError(409, "PROVIDER_OUT_OF_SCOPE", "Main generation runner supports google-flow only");
+  if (item.provider !== "google-flow" && item.provider !== "grok") throw new DataError(409, "PROVIDER_OUT_OF_SCOPE", "Generation runner supports google-flow or grok");
   let snapshot: Record<string, unknown> = {};
   try { snapshot = JSON.parse(String(item.snapshotJson || "{}")); } catch { snapshot = {}; }
   const draft = (snapshot.draft as { contentJson?: string } | null) ?? null;
   let content: Record<string, unknown> = {};
   try { content = JSON.parse(String(draft?.contentJson || "{}")); } catch { content = {}; }
   const storedRuntime = snapshot.runtime && typeof snapshot.runtime === "object" ? snapshot.runtime as Record<string, unknown> : {};
-  if (Number(storedRuntime.sharedCharacterWorkflowVersion) !== 3) {
+  if (item.provider === "google-flow" && Number(storedRuntime.sharedCharacterWorkflowVersion) !== 3) {
     throw new DataError(409, "WORKFLOW_VERSION_UNSUPPORTED", "Queue snapshot must be recreated for the shared Character workflow");
   }
-  const video = resolveVideoConfig(
-    storedRuntime.videoModel ? storedRuntime : content,
-    { missingModel: LEGACY_VIDEO_MODEL },
-  );
+  if (item.provider === "grok" && Number(storedRuntime.grokWorkflowVersion) !== 1) {
+    throw new DataError(409, "WORKFLOW_VERSION_UNSUPPORTED", "Queue snapshot must be recreated for Grok Image-to-Video workflow");
+  }
+  const video = item.provider === "grok"
+    ? { videoModel: "grok_imagine_10s", durationSeconds: 10 }
+    : resolveVideoConfig(storedRuntime.videoModel ? storedRuntime : content, { missingModel: LEGACY_VIDEO_MODEL });
+  const grokImageProvider = item.provider === "grok"
+    ? storedRuntime.grokImageProvider === "google-flow" || content.grokImageProvider === "google-flow" ? "google-flow" : "grok"
+    : null;
   const snapshotProject = snapshot.project && typeof snapshot.project === "object"
     ? snapshot.project as Record<string, unknown>
     : {};
@@ -286,7 +302,9 @@ export async function prepareQueueRuntimePlan(queueItemId: string) {
     ...storedRuntime,
     ...video,
     videoContractVersion: 1,
-    sharedCharacterWorkflowVersion: 3,
+    sharedCharacterWorkflowVersion: item.provider === "grok" ? null : 3,
+    grokWorkflowVersion: item.provider === "grok" ? 1 : null,
+    grokImageProvider,
     lockedCharacterPrompt,
     identitySeed,
   };
@@ -294,20 +312,20 @@ export async function prepareQueueRuntimePlan(queueItemId: string) {
     .bind(JSON.stringify({ ...snapshot, runtime }), now, queueItemId).run();
   return {
     queueItemId, projectId: String(item.projectId), provider: String(item.provider), title: String(item.title || "Blue Viral"),
-    requiresSharedCharacter: true,
+    requiresSharedCharacter: item.provider === "google-flow",
     characterPrompt: `${lockedCharacterPrompt} Generate exactly one Character Image for reuse as the identity reference across every Storyboard scene.`,
     characterSeed: identitySeed,
     characterDescription,
     sceneInputs: sceneTexts, runtime,
-    videoModel: video.videoModel, durationSeconds: video.durationSeconds,
+    videoModel: video.videoModel, durationSeconds: video.durationSeconds, grokImageProvider,
     scenes: plan.map((scene) => ({ ...scene, recovery: recoveryByScene.get(scene.id) || null })),
   };
 }
 
 export async function peekNextQueueRuntimeContract() {
   const row = await getD1().prepare(
-    "SELECT snapshot_json AS snapshotJson FROM queue_items WHERE status='queued' AND provider='google-flow' ORDER BY position, enqueued_at LIMIT 1",
-  ).first<{ snapshotJson: string }>();
+    "SELECT provider, snapshot_json AS snapshotJson FROM queue_items WHERE status='queued' AND provider IN ('google-flow','grok') ORDER BY position, enqueued_at LIMIT 1",
+  ).first<{ provider: string; snapshotJson: string }>();
   if (!row) throw new DataError(409, "QUEUE_EMPTY", "No queued job is available");
   let snapshot: Record<string, unknown> = {};
   try { snapshot = JSON.parse(row.snapshotJson || "{}"); } catch { snapshot = {}; }
@@ -315,11 +333,16 @@ export async function peekNextQueueRuntimeContract() {
   const draft = snapshot.draft && typeof snapshot.draft === "object" ? snapshot.draft as Record<string, unknown> : {};
   let content: Record<string, unknown> = {};
   try { content = JSON.parse(String(draft.contentJson || "{}")); } catch { content = {}; }
+  if (row.provider === "grok") {
+    if (Number(runtime.grokWorkflowVersion) !== 1) throw new DataError(409, "WORKFLOW_VERSION_UNSUPPORTED", "Queue snapshot must be recreated for Grok Image-to-Video workflow");
+    const grokImageProvider = runtime.grokImageProvider === "google-flow" || content.grokImageProvider === "google-flow" ? "google-flow" : "grok";
+    return { provider: "grok", videoModel: "grok_imagine_10s", durationSeconds: 10, grokImageProvider };
+  }
   if (Number(runtime.sharedCharacterWorkflowVersion) !== 3) {
     throw new DataError(409, "WORKFLOW_VERSION_UNSUPPORTED", "Queue snapshot must be recreated for the shared Character workflow");
   }
   try {
-    return resolveVideoConfig(runtime.videoModel ? runtime : content, { missingModel: LEGACY_VIDEO_MODEL });
+    return { provider: "google-flow", ...resolveVideoConfig(runtime.videoModel ? runtime : content, { missingModel: LEGACY_VIDEO_MODEL }) };
   } catch (error) {
     throw new DataError(400, error?.code || "VIDEO_MODEL_INVALID", error instanceof Error ? error.message : "Video model is invalid");
   }
@@ -329,8 +352,8 @@ export async function retryQueueItems(queueItemId?: string) {
   const d1 = getD1();
   const now = new Date().toISOString();
   const query = queueItemId
-    ? d1.prepare("SELECT id, project_id AS projectId, snapshot_json AS snapshotJson, updated_at AS updatedAt FROM queue_items WHERE id=? AND status IN ('failed','stopped') AND provider='google-flow' ORDER BY position, enqueued_at").bind(queueItemId)
-    : d1.prepare("SELECT id, project_id AS projectId, snapshot_json AS snapshotJson, updated_at AS updatedAt FROM queue_items WHERE status IN ('failed','stopped') AND provider='google-flow' ORDER BY position, enqueued_at");
+    ? d1.prepare("SELECT id, project_id AS projectId, snapshot_json AS snapshotJson, updated_at AS updatedAt FROM queue_items WHERE id=? AND status IN ('failed','stopped') AND provider IN ('google-flow','grok') ORDER BY position, enqueued_at").bind(queueItemId)
+    : d1.prepare("SELECT id, project_id AS projectId, snapshot_json AS snapshotJson, updated_at AS updatedAt FROM queue_items WHERE status IN ('failed','stopped') AND provider IN ('google-flow','grok') ORDER BY position, enqueued_at");
   const rows = await query.all<{ id: string; projectId: string; snapshotJson: string; updatedAt: string }>();
   if (!rows.results.length) throw new DataError(409, "NO_RETRYABLE_JOBS", "No failed or stopped queue jobs are available");
   const eligible = rows.results.flatMap((row) => {

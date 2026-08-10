@@ -16,7 +16,7 @@ The Bridge keeps the shared loopback health/discovery endpoint, WebSocket Extens
 
 Dashboard Run preflights the exact video contract and Direct API session before it claims one queue item through the app API. For every scene the runner builds separate still-image and fixed-duration video prompts, uses the bound Labs session, mints a fresh media-specific captcha, and invokes the AutoGT Pro `LabsGenerateClient` bridge. Image URL/mediaId/projectId are persisted before video starts. Video URL/mediaId/workflowId/model/duration are then persisted. Multiple complete clips are merged in scene order with the AutoGT Pro media-core ffmpeg library, normalized to H.264/AAC, supplied silence when an input has no audio, and duration-validated before completion; a missing clip fails the job and no final result is created.
 
-The current main generation Queue, preflight, claim, retry and release tests are Google Flow only. Historical or future Grok project rows are not selected by this runner and cannot block a Flow job.
+The main generation Queue supports Google Flow and Grok. Google Flow keeps the shared Character → Storyboard → Reference-to-Video contract; Grok uses the imported Imagine Image → Video 10-second flow in the selected Extension profile, then stores and merges local scene clips through the same result pipeline.
 
 ## Sidebar Flow account status contract
 

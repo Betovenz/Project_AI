@@ -17,7 +17,7 @@ test("Flow presentation covers every provider-safe connection state", () => {
   assert.equal(connected.account, "selected-bound-account-with-a-very-long-address@example.test");
 });
 
-test("Grok presentation is truthful and permanently labels generation as unreleased", () => {
+test("Grok presentation is truthful and exposes generation only for an authenticated session", () => {
   assert.equal(grokAccountPresentation(normalizeGrokAccountStatus(null, "checking")).connection, "Connecting");
   assert.equal(grokAccountPresentation(normalizeGrokAccountStatus({ connected: false, sessionState: "offline" })).connection, "Offline");
   assert.equal(grokAccountPresentation(normalizeGrokAccountStatus({ connected: true, sessionState: "login_required" })).connection, "Login required");
@@ -25,7 +25,7 @@ test("Grok presentation is truthful and permanently labels generation as unrelea
   assert.equal(grokAccountPresentation(normalizeGrokAccountStatus({ connected: false, sessionState: "unsupported" })).connection, "Unsupported");
   const connected = normalizeGrokAccountStatus({ connected: true, authenticated: true, sessionState: "authenticated", accountIdentifier: "selected-grok-account@example.test", generationEnabled: true });
   assert.equal(grokAccountPresentation(connected).connection, "Connected");
-  assert.equal(connected.generationEnabled, false);
+  assert.equal(connected.generationEnabled, true);
 });
 
 test("provider sidebar uses safe status/connect contracts, shared feedback and conservative refresh", async () => {
@@ -42,7 +42,7 @@ test("provider sidebar uses safe status/connect contracts, shared feedback and c
   assert.match(component, /StatusToast/);
   assert.match(component, /Connect \/ Open Flow/);
   assert.match(component, /Connect \/ Open Grok/);
-  assert.match(component, /Generation · Coming later/);
+  assert.match(component, /Image → Video 10s/);
   assert.doesNotMatch(component, /window\.open|provider-window/);
   assert.match(css, /text-overflow:ellipsis/);
   assert.doesNotMatch(`${component}\n${flowStore}\n${grokStore}`, /accessToken|bearer|cookie|captcha|apiKey|installId|rawProfile|rawMetadata/i);
