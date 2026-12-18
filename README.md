@@ -1,61 +1,25 @@
-# Blue Viral Beta — Unit 1
+# Blue Viral Beta — Unit 1 (Project_AI)
 
-ระบบสร้าง Career Story แบบแนวตั้ง 9:16 โดยใช้ลำดับบังคับ:
+Vertical 9:16 Career Story generation workspace:
 
-1. สร้างหรือเลือกตัวละครหลักและบันทึก Character ID
-2. สร้าง Storyboard ฉากละ 8 วินาทีจากตัวละครเดิม
-3. เก็บ snapshot เข้า Queue Story ก่อนส่งไป Google Flow หรือ Grok
+1. Create or select a primary character and store its Character ID.
+2. Generate 8-second-per-scene storyboards from the same character.
+3. Queue story snapshots for Google Flow or Grok generation.
 
-## เริ่มระบบ local
+## Local Development
 
-เปิดทั้งเว็บและ Local Bridge ด้วย:
-
-```powershell
-.\start-blue-viral.bat
-```
-
-หรือเปิดแยกสองหน้าต่าง:
-
-```powershell
+```bash
+npm install
+npm run db:migrate:local
 npm run dev
 npm run dev:bridge
 ```
 
-Production build/start on Windows uses the Cloudflare Workers preview runtime:
+For production preview:
 
-```powershell
+```bash
 npm run build
 npm start
 ```
 
-`npm start` serves the built artifact at `http://127.0.0.1:3000`. Run `npm run test:start` for an automated production startup/health smoke test that closes its own temporary process.
-
-จากนั้นเปิด `http://localhost:3000` สำหรับ Blue Viral และโหลด Chrome extension แบบ unpacked จากโฟลเดอร์ `extension`.
-
-หากเป็นการเปิดโปรเจกต์ครั้งแรก ให้สร้างฐานข้อมูล local ด้วย:
-
-```powershell
-npm run db:migrate:local
-```
-
-`npm run dev`, `npm start`, and `start-blue-viral.bat` apply pending committed D1 migrations automatically before serving the app. This includes `drizzle/0001_video_model_duration.sql`, `drizzle/0002_workable_morg.sql`, and the legacy-key migration `drizzle/0003_robust_norrin_radd.sql`; rerunning the startup path is safe when no migrations are pending.
-
-## Extension bridge
-
-Bridge ฟังเฉพาะ loopback `127.0.0.1` และเลือกพอร์ต 8787-8797 โดยหน้าเว็บกับ Extension ตรวจหา service/protocol ที่ตรงกัน การสร้างวิดีโอจาก Dashboard ถูกถอดออกทั้งหมดเพื่อรอการออกแบบใหม่ ส่วน Character Generate ยังคงเป็นเส้นทางแยก.
-
-## API หลัก
-
-- `POST /api/projects` — สร้าง Draft Project
-- `POST /api/queue` — เก็บข้อมูลและ snapshot เข้าคิวเท่านั้น
-- `GET /api/results` — อ่านผลลัพธ์เดิมที่มีอยู่สำหรับหน้า Results
-
-ยังไม่มี API สำหรับ Run, Stop, Retry, prepare Storyboard หรือสร้างวิดีโอจาก Queue.
-
-## TikTok Web post
-
-หน้า `/tiktok-web` เลือก Final จาก Results หรืออัปโหลดวิดีโอเข้า Local Bridge แล้วจัด Queue สำหรับ TikTok Studio ได้ ค่าเริ่มต้นคือ `prepare` ซึ่งแนบคลิปและกรอก caption/hashtags แต่ไม่กด Post การเผยแพร่ทันทีและการตั้งเวลาต้องเลือกโหมดเอง กด Run Queue และยืนยันอีกครั้งในหน้าเว็บ
-
-ระบบสแกนบัญชี TikTok จาก Extension แต่ละ Chrome profile และล็อก `installId` พร้อม public account identity ลงในทุก Queue job แบบ fail-closed มีการค้นหา/รีเฟรช/ลบ account cache, สร้าง caption/hashtags จาก Result metadata, Live Log และตัวเลือก AI-generated content / Content disclosure / Your brand / Branded content ตะกร้าสินค้าถูกปิดถาวรและไม่มีเส้นทางส่ง product data ไป Bridge หรือ Extension
-
-หลังอัปเดตโค้ดส่วนนี้ ให้ restart Bridge และ Reload extension แบบ unpacked เพื่อใช้ Extension `0.14.0` ก่อนเริ่มงาน TikTok Web หรือ Grok Mode.
+Open `http://localhost:3000` and load the unpacked Chrome extension from `extension/`. The extension bridge listens strictly on loopback `127.0.0.1` across ports `8787–8797`.
