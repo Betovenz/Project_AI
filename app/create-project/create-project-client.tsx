@@ -9,7 +9,7 @@ import { buildCentralPromptPreview, CINEMATIC_MOODS, normalizeCinematicMood, nor
 
 type Provider = "google-flow" | "grok";
 type GrokImageProvider = "google-flow" | "grok";
-type VideoModel = "abra_r2v_10s" | "veo_3_1_i2v_lite";
+type VideoModel = "abra_r2v_10s" | "veo_3_1_r2v_lite";
 type PersistedVideoModel = VideoModel | "abra_t2v_10s";
 type FormState = { title: string; career: string; gender: "male" | "female"; storyType: string; tone: string; provider: Provider; grokImageProvider: GrokImageProvider; videoModel: VideoModel; sceneInputs: string[]; summary: string; cinematicMood: string; customMood: string };
 type LoadedProject = {
@@ -125,7 +125,7 @@ export default function CreateProjectClient() {
         : (project.scenes || []).map((scene) => scene.narrative || "");
       const savedSceneCount = normalizeSceneCount(setup.sceneCount ?? project.sceneCount, savedSceneInputs.length || 1);
       const normalizedSavedVideoModel = normalizeVideoModelKey(setup.videoModel ?? project.videoModel ?? LEGACY_VIDEO_MODEL);
-      const savedVideoModel: VideoModel = normalizedSavedVideoModel === "abra_r2v_10s" || normalizedSavedVideoModel === "veo_3_1_i2v_lite"
+      const savedVideoModel: VideoModel = normalizedSavedVideoModel === "abra_r2v_10s" || normalizedSavedVideoModel === "veo_3_1_r2v_lite"
         ? normalizedSavedVideoModel
         : LEGACY_VIDEO_MODEL;
       setForm({ title: project.title, career: project.career, summary: project.summary || "", gender: setup.gender === "female" ? "female" : "male", storyType: setup.storyType || initial.storyType, tone: setup.tone || initial.tone, provider: setup.provider === "grok" ? "grok" : "google-flow", grokImageProvider: setup.grokImageProvider === "grok" ? "grok" : "google-flow", videoModel: savedVideoModel, sceneInputs: resizeSceneInputs(savedSceneInputs, savedSceneCount).sceneInputs, cinematicMood: normalizeCinematicMood(setup.cinematicMood ?? project.cinematicMood), customMood: typeof setup.customMood === "string" ? setup.customMood : typeof project.customMood === "string" ? project.customMood : "" });
@@ -346,7 +346,7 @@ export default function CreateProjectClient() {
               ? <select id="video-model" value="grok_imagine_10s" disabled><option value="grok_imagine_10s">Grok Imagine · Image → Video · 10s</option></select>
               : <select id="video-model" value={form.videoModel} onChange={(event) => update("videoModel", event.target.value as VideoModel)}>
                   <option value="abra_r2v_10s">Abra R2V 10s — Reference-to-Video</option>
-                  <option value="veo_3_1_i2v_lite">Veo 3.1 I2V Lite 8s — Legacy</option>
+                  <option value="veo_3_1_r2v_lite">Veo 3.1 I2V Lite 8s — Legacy</option>
                 </select>}
           </div>
 

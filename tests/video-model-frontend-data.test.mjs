@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
@@ -16,18 +16,18 @@ test("new projects default to Abra R2V 10s while missing legacy data infers Veo 
     resolveVideoConfig({}, { missingModel: NEW_PROJECT_VIDEO_MODEL }),
     { videoModel: "abra_r2v_10s", durationSeconds: 10 },
   );
-  assert.equal(LEGACY_VIDEO_MODEL, "veo_3_1_i2v_lite");
+  assert.equal(LEGACY_VIDEO_MODEL, "veo_3_1_r2v_lite");
   assert.deepEqual(
     resolveVideoConfig({}, { missingModel: LEGACY_VIDEO_MODEL }),
-    { videoModel: "veo_3_1_i2v_lite", durationSeconds: 8 },
+    { videoModel: "veo_3_1_r2v_lite", durationSeconds: 8 },
   );
 });
 
 test("switching models derives scene and total durations from the selected model", () => {
   assert.equal(VIDEO_MODEL_DURATIONS.abra_r2v_10s, 10);
-  assert.equal(VIDEO_MODEL_DURATIONS.veo_3_1_i2v_lite, 8);
+  assert.equal(VIDEO_MODEL_DURATIONS.veo_3_1_r2v_lite, 8);
   assert.equal(3 * VIDEO_MODEL_DURATIONS.abra_r2v_10s, 30);
-  assert.equal(3 * VIDEO_MODEL_DURATIONS.veo_3_1_i2v_lite, 24);
+  assert.equal(3 * VIDEO_MODEL_DURATIONS.veo_3_1_r2v_lite, 24);
   assert.throws(
     () => resolveVideoConfig({ videoModel: "abra_r2v_10s", durationSeconds: 8 }),
     (error) => error?.code === "VIDEO_MODEL_DURATION_MISMATCH",
@@ -38,7 +38,7 @@ test("Create Project defaults to Flow and exposes Grok Imagine 10s mode", async 
   const source = await read("app/create-project/create-project-client.tsx");
   assert.match(source, /videoModel: NEW_PROJECT_VIDEO_MODEL/);
   assert.match(source, /value="abra_r2v_10s">Abra R2V 10s/);
-  assert.match(source, /value="veo_3_1_i2v_lite">Veo 3\.1 I2V Lite 8s/);
+  assert.match(source, /value="veo_3_1_r2v_lite">Veo 3\.1 I2V Lite 8s/);
   assert.match(source, /Grok Imagine · Image → Video · 10s/);
   assert.match(source, /onClick=\{\(\) => update\("provider", "grok"\)\}/);
   assert.match(source, /<GrokLogo \/>Grok/);
@@ -60,8 +60,8 @@ test("project and draft persistence retain model selection and safely migrate th
   assert.match(projects, /UPDATE projects SET video_model = \?, scene_duration_sec = \?/);
   assert.match(serialization, /missingModel: LEGACY_VIDEO_MODEL/);
   assert.match(route, /project: await getProject\(id\)/);
-  assert.match(schema, /videoModel: text\("video_model"\)\.default\("veo_3_1_i2v_lite"\)/);
-  assert.match(migration, /ADD `video_model` text DEFAULT 'veo_3_1_i2v_lite'/);
+  assert.match(schema, /videoModel: text\("video_model"\)\.default\("veo_3_1_r2v_lite"\)/);
+  assert.match(migration, /ADD `video_model` text DEFAULT 'veo_3_1_r2v_lite'/);
   assert.match(migration, /ADD `scene_duration_sec` integer DEFAULT 8/);
   assert.match(keyMigration, /UPDATE `projects`[\s\S]*abra_t2v_10s[\s\S]*abra_r2v_10s/);
   assert.match(keyMigration, /UPDATE `drafts`[\s\S]*json_set/);

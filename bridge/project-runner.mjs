@@ -1,4 +1,4 @@
-import { createFlowProject, generateFlowMedia, mergeSceneVideos, validateVideoFile, cleanError } from "./flow-engine.mjs";
+﻿import { createFlowProject, generateFlowMedia, mergeSceneVideos, validateVideoFile, cleanError } from "./flow-engine.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { assertStoryboardVideoCompatibility, resolveVideoConfig } from "../lib/pipeline/video-models.js";
@@ -105,7 +105,7 @@ async function runGrokPlan(context, plan) {
             projectId: flowProjectId,
             referenceImageIds: [],
             seed: scene.storyboardSeed,
-            imageModel: "NARWHAL",
+            imageModel: "BELUGA",
             onAccepted: (accepted) => event(context, {
               type: "scene.image.accepted",
               sceneId: scene.id,
@@ -241,7 +241,7 @@ async function run(context) {
         seed: characterSeed,
         projectId: flowProjectId,
         jobId: `${context.queueItemId}-character`,
-        imageModel: "NARWHAL",
+        imageModel: "BELUGA",
         referenceImageIds: [],
         onAccepted: (accepted) => event(context, {
           type: "character.accepted",
@@ -290,7 +290,7 @@ async function run(context) {
         image = await generateFlowMedia({
           provider: plan.provider, mediaType: "image", prompt: scene.imagePrompt,
           projectId: flowProjectId, referenceImageIds: [character.mediaId], seed: scene.storyboardSeed,
-          imageModel: "NARWHAL",
+          imageModel: "BELUGA",
           onAccepted: (accepted) => event(context, {
             type: "scene.image.accepted", sceneId: scene.id,
             media: { ...accepted, characterMediaId: character.mediaId },

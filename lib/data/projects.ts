@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+﻿import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { getD1, getDb } from "@/db";
 import {
   characters,
@@ -58,7 +58,7 @@ export interface CreateProjectInput {
   cinematicMood?: string;
   customMood?: string;
   characterId?: string;
-  videoModel?: "abra_r2v_10s" | "abra_t2v_10s" | "veo_3_1_i2v_lite";
+  videoModel?: "abra_r2v_10s" | "abra_t2v_10s" | "veo_3_1_r2v_lite";
   durationSeconds?: 10 | 8;
   sceneDurationSec?: 10 | 8 | null;
 }

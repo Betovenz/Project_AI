@@ -1,4 +1,4 @@
-ALTER TABLE `projects` ADD `video_model` text DEFAULT 'veo_3_1_i2v_lite';--> statement-breakpoint
+ALTER TABLE `projects` ADD `video_model` text DEFAULT 'veo_3_1_r2v_lite';--> statement-breakpoint
 ALTER TABLE `projects` ADD `scene_duration_sec` integer DEFAULT 8;--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_scenes` (

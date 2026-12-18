@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+﻿import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -310,8 +310,8 @@ export async function generateFlowMedia(input, context) {
         productImage: input.referenceImage || "", aspect: "portrait",
         referenceImageIds: Array.isArray(input.referenceImageIds) ? input.referenceImageIds : [],
         seed: Number.isInteger(Number(input.seed)) ? Number(input.seed) : undefined,
-        imageModel: input.imageModel || "NARWHAL", videoModel: video?.videoModel || "veo_3_1_i2v_lite",
-        videoModelName: video?.videoModel || "veo_3_1_i2v_lite",
+        imageModel: input.imageModel || "BELUGA", videoModel: video?.videoModel || "veo_3_1_r2v_lite",
+        videoModelName: video?.videoModel || "veo_3_1_r2v_lite",
         promptVideo: mediaType === "video" ? prompt : "",
       },
     };

@@ -1,4 +1,4 @@
-import { getD1 } from "@/db";
+﻿import { getD1 } from "@/db";
 import { DataError } from "./errors";
 import { createId } from "./ids";
 import { recordGenerationLog } from "./generation-logs";
@@ -45,7 +45,7 @@ export async function recordQueueEvent(input: Record<string, unknown>) {
   if (type === "scene.video.completed" || type === "queue.completed") {
     const fixedDuration = videoModel === "abra_r2v_10s" || videoModel === "grok_imagine_10s"
       ? 10
-      : videoModel === "veo_3_1_i2v_lite" ? 8 : 0;
+      : videoModel === "veo_3_1_r2v_lite" ? 8 : 0;
     const sceneCount = type === "queue.completed" ? Number(input.sceneCount) : 1;
     if (!fixedDuration || !Number.isInteger(sceneCount) || sceneCount < 1 || !Number.isFinite(durationSeconds) || Number(durationSeconds) <= 0) {
       throw new DataError(400, "VIDEO_DURATION_INVALID", "Completed video metadata requires a playable non-zero actual duration");

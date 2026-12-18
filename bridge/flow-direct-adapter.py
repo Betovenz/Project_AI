@@ -1,4 +1,4 @@
-import asyncio
+﻿import asyncio
 import importlib.util
 import json
 import os
@@ -13,9 +13,9 @@ from pathlib import Path
 
 AUTOGT_ROOT = Path(os.environ.get("BLUE_VIRAL_AUTOGT_REF", r"C:\Users\Blue\Documents\AutoGT Pro"))
 REF_BRIDGE = AUTOGT_ROOT / "lib" / "media-core" / "flow_backend_bridge.py"
-BANANA_2_IMAGE_MODEL = "NARWHAL"
+BANANA_2_IMAGE_MODEL = "BELUGA"
 ABRA_REFERENCE_VIDEO_MODEL = "abra_r2v_10s"
-ALLOWED_VIDEO_MODELS = {ABRA_REFERENCE_VIDEO_MODEL, "veo_3_1_i2v_lite"}
+ALLOWED_VIDEO_MODELS = {ABRA_REFERENCE_VIDEO_MODEL, "veo_3_1_r2v_lite"}
 
 
 class FlowPreSubmitError(RuntimeError):

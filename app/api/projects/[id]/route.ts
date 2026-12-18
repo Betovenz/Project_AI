@@ -29,8 +29,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   try {
     const { id } = await context.params;
     const payload = await readJsonObject(request);
-    if (payload.videoModel !== undefined && payload.videoModel !== "abra_r2v_10s" && payload.videoModel !== "abra_t2v_10s" && payload.videoModel !== "veo_3_1_i2v_lite") {
-      throw new DataError(400, "VIDEO_MODEL_INVALID", "videoModel must be abra_r2v_10s or veo_3_1_i2v_lite");
+    if (payload.videoModel !== undefined && payload.videoModel !== "abra_r2v_10s" && payload.videoModel !== "abra_t2v_10s" && payload.videoModel !== "veo_3_1_r2v_lite") {
+      throw new DataError(400, "VIDEO_MODEL_INVALID", "videoModel must be abra_r2v_10s or veo_3_1_r2v_lite");
     }
     if (payload.sceneDurationSec !== undefined && payload.sceneDurationSec !== null && payload.sceneDurationSec !== 8 && payload.sceneDurationSec !== 10) {
       throw new DataError(400, "VIDEO_MODEL_DURATION_MISMATCH", "sceneDurationSec must match the selected video model");
@@ -55,7 +55,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         tone: typeof payload.tone === "string" ? payload.tone : undefined,
         provider: payload.provider === "grok" ? "grok" : payload.provider === "google-flow" ? "google-flow" : undefined,
         grokImageProvider: payload.grokImageProvider === "grok" ? "grok" : payload.grokImageProvider === "google-flow" ? "google-flow" : undefined,
-        videoModel: payload.videoModel as "abra_r2v_10s" | "abra_t2v_10s" | "veo_3_1_i2v_lite" | undefined,
+        videoModel: payload.videoModel as "abra_r2v_10s" | "abra_t2v_10s" | "veo_3_1_r2v_lite" | undefined,
         sceneDurationSec: payload.sceneDurationSec === 10 ? 10 : payload.sceneDurationSec === 8 ? 8 : payload.sceneDurationSec === null ? null : undefined,
         sceneCount: typeof payload.sceneCount === "number" ? payload.sceneCount : undefined,
         sceneInputs: Array.isArray(payload.sceneInputs)

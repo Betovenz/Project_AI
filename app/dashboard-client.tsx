@@ -16,7 +16,7 @@ import { ConfirmDeleteModal, VideoModal, VideoPlayButton } from "./shared-modals
 import { DraftsModal } from "./drafts-modal";
 
 type Provider = "google-flow" | "grok";
-type VideoModel = "abra_r2v_10s" | "veo_3_1_i2v_lite";
+type VideoModel = "abra_r2v_10s" | "veo_3_1_r2v_lite";
 type PersistedVideoModel = VideoModel | "abra_t2v_10s";
 type Character = { id: string; name: string; referenceAssetUrl?: string | null };
 type Scene = { id: string; sceneNumber: number; durationSeconds: number; status: string };

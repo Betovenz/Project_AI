@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+﻿import { sql } from "drizzle-orm";
 import {
   check,
   index,
@@ -15,7 +15,7 @@ export const projects = sqliteTable(
     title: text("title").notNull(),
     career: text("career").notNull(),
     summary: text("summary").notNull().default(""),
-    videoModel: text("video_model").default("veo_3_1_i2v_lite"),
+    videoModel: text("video_model").default("veo_3_1_r2v_lite"),
     sceneDurationSec: integer("scene_duration_sec").default(8),
     sceneCount: integer("scene_count").notNull().default(1),
     cinematicMood: text("cinematic_mood").notNull().default("ดราม่า"),
@@ -28,11 +28,11 @@ export const projects = sqliteTable(
     index("projects_updated_at_idx").on(table.updatedAt),
     check(
       "projects_video_model_check",
-      sql`${table.videoModel} is null or ${table.videoModel} in ('abra_r2v_10s', 'veo_3_1_i2v_lite')`,
+      sql`${table.videoModel} is null or ${table.videoModel} in ('abra_r2v_10s', 'veo_3_1_r2v_lite')`,
     ),
     check(
       "projects_scene_duration_check",
-      sql`(${table.videoModel} is null and ${table.sceneDurationSec} is null) or (${table.videoModel} = 'abra_r2v_10s' and ${table.sceneDurationSec} = 10) or (${table.videoModel} = 'veo_3_1_i2v_lite' and ${table.sceneDurationSec} = 8)`,
+      sql`(${table.videoModel} is null and ${table.sceneDurationSec} is null) or (${table.videoModel} = 'abra_r2v_10s' and ${table.sceneDurationSec} = 10) or (${table.videoModel} = 'veo_3_1_r2v_lite' and ${table.sceneDurationSec} = 8)`,
     ),
     check("projects_scene_count_check", sql`${table.sceneCount} between 1 and 10`),
     check(
